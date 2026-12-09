@@ -1,0 +1,167 @@
+import '@fontsource/outfit/latin-300.css';
+import '@fontsource/outfit/latin-400.css';
+import '@fontsource/outfit/latin-500.css';
+import '@fontsource/syne/latin-700.css';
+import '@fontsource/syne/latin-800.css';
+import './style.css';
+import { AudioBus } from './audio.ts';
+import { InputController, type RawInput } from './input.ts';
+import { createView } from './render.ts';
+import { loadSave, recordRun, writeSave, type Save } from './save.ts';
+import { STEP, acceptOffer, coolShake, createSim, debugScene, debugWipe, stepSim, type Input, type Mode, type Sim } from './sim.ts';
+import type { AspectId } from './content.ts';
+import { GameUI } from './ui.ts';
+
+const root = document.querySelector<HTMLElement>('#game');
+if (!root) throw new Error('missing #game');
+
+const audio = new AudioBus();
+let save: Save = loadSave();
+let sim: Sim | null = null;
+audio.setMuted(!save.sound);
+
+const view = createView(root);
+const input = new InputController({
+  onPause: () => {
+    if (!sim) {
+      if (ui.screen === 'help') ui.closeHelp();
+      return;
+    }
+    if (sim.phase === 'upgrade' || sim.phase === 'victory' || sim.phase === 'defeat') return;
+    if (ui.screen === 'pause') ui.show('play');
+    else if (ui.screen === 'play') ui.show('pause');
+    else if (ui.screen === 'help') ui.closeHelp();
+  },
+  onDigit: (index) => {
+    if (sim?.phase === 'upgrade' && ui.screen === 'upgrade') choose(index);
+  },
+  onMute: () => toggleSound(),
+});
+
+const ui = new GameUI(root, {
+  start: (mode, aspect) => begin(mode, aspect),
+  offer: (index) => choose(index),
+  retry: () => {
+    if (!sim) return;
+    begin(sim.mode, sim.aspect);
+  },
+  title: () => {
+    settle();
+    sim = null;
+    view?.setAspect(null);
+    ui.show('title');
+  },
+  sound: () => toggleSound(),
+});
+input.bindTouch(root);
+
+if (!view) ui.show('fail');
+
+const scene = import.meta.env.DEV ? new URLSearchParams(location.search).get('scene') : null;
+if (view && scene && (scene === 'boss' || scene === 'swarm' || scene === 'upgrade')) {
+  begin('descent', 'blade');
+  if (sim) debugScene(sim, scene);
+}
+
+window.addEventListener('lumenfall-wipe', () => {
+  if (import.meta.env.DEV && sim) debugWipe(sim);
+});
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden && sim && ui.screen === 'play' && sim.phase === 'combat') ui.show('pause');
+});
+window.addEventListener('pointerdown', () => audio.resume(), { once: false });
+
+let acc = 0;
+let last = performance.now();
+
+function frame(now: number) {
+  const real = Math.min(0.05, (now - last) / 1000);
+  last = now;
+  if (view && sim && !ui.holding) {
+    const raw = aimWithMouse(input.capture());
+    let live = true;
+    acc += real;
+    let steps = 0;
+    while (acc >= STEP && steps < 5) {
+      const used = stepSim(sim, toInput(raw, live), STEP);
+      if (used) live = false;
+      acc -= STEP;
+      steps += 1;
+    }
+    if (!live) input.consumeEdges();
+    coolShake(sim, real);
+    for (const ev of sim.events) {
+      audio.play(ev);
+      view.burst(ev);
+    }
+    sim.events.length = 0;
+    if (sim.phase === 'victory' || sim.phase === 'defeat') settle();
+  } else {
+    acc = 0;
+  }
+  audio.update(sim?.combo ?? 0, ui.holding || ui.screen === 'upgrade');
+  view?.update(sim, real, now / 1000);
+  view?.noteFrame(real);
+  ui.sync(sim, save, {
+    touch: input.touchMode,
+    sound: !audio.muted,
+    project: (x, y, z) => view?.toScreen(x, y, z) ?? null,
+  });
+  requestAnimationFrame(frame);
+}
+
+if (view) requestAnimationFrame(frame);
+
+function begin(mode: Mode, aspect: AspectId) {
+  settle();
+  audio.resume();
+  sim = createSim(aspect, mode, (Math.random() * 1e9) | 0);
+  ui.remember(mode);
+  view?.setAspect(aspect);
+  ui.show('play');
+}
+
+function choose(index: number) {
+  if (!sim || sim.phase !== 'upgrade') return;
+  audio.ui();
+  acceptOffer(sim, index);
+}
+
+function settle() {
+  if (!sim) return;
+  save = recordRun(save, sim);
+}
+
+function toggleSound() {
+  audio.resume();
+  audio.setMuted(!audio.muted);
+  save = { ...save, sound: !audio.muted };
+  writeSave(save);
+  audio.ui();
+}
+
+function aimWithMouse(raw: RawInput): RawInput {
+  if (!view || !sim || raw.aimActive || !raw.pointerActive) return raw;
+  const hit = view.groundPoint(raw.pointerX, raw.pointerY);
+  if (!hit) return raw;
+  return {
+    ...raw,
+    aimActive: true,
+    aimX: hit.x - sim.player.x,
+    aimZ: hit.z - sim.player.z,
+  };
+}
+
+function toInput(raw: RawInput, edges: boolean): Input {
+  return {
+    moveX: raw.moveX,
+    moveZ: raw.moveZ,
+    aimX: raw.aimX,
+    aimZ: raw.aimZ,
+    aimActive: raw.aimActive,
+    attack: raw.attack,
+    heavyPressed: edges && raw.heavyPressed,
+    dashPressed: edges && raw.dashPressed,
+    abilityPressed: edges && raw.abilityPressed,
+  };
+}

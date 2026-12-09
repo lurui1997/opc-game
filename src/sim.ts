@@ -1,0 +1,1881 @@
+import { RINGS, UPGRADES, type AspectId, type Offer, type UpgradeId } from './content.ts';
+
+export type Mode = 'descent' | 'abyss';
+export type Phase = 'combat' | 'ceremony' | 'upgrade' | 'victory' | 'defeat';
+export type EnemyKind = 'mote' | 'dart' | 'spire' | 'aegis' | 'wisp' | 'warden' | 'boss';
+export type Tint = 'gold' | 'cyan' | 'ember' | 'violet';
+
+export interface Input {
+  moveX: number;
+  moveZ: number;
+  aimX: number;
+  aimZ: number;
+  aimActive: boolean;
+  attack: boolean;
+  heavyPressed: boolean;
+  dashPressed: boolean;
+  abilityPressed: boolean;
+}
+
+export interface Actor {
+  id: number;
+  kind: EnemyKind | 'player';
+  x: number;
+  z: number;
+  vx: number;
+  vz: number;
+  r: number;
+  hp: number;
+  maxHp: number;
+  facing: number;
+  hurt: number;
+  invuln: number;
+  dashT: number;
+  dashCd: number;
+  dashMax: number;
+  dashAng: number;
+  perfectUsed: boolean;
+  swingT: number;
+  swingDur: number;
+  swingStep: number;
+  swingHit: boolean;
+  comboWindow: number;
+  heavyWind: number;
+  abilityCd: number;
+  abilityMax: number;
+  empowerT: number;
+  fireCd: number;
+  fireMax: number;
+  lungeT: number;
+  lungeAng: number;
+  lungeHit: number[];
+  touchCd: number;
+  touch: number;
+  special: number;
+  speed: number;
+  ai: string;
+  aiT: number;
+  mark: number;
+  elite: boolean;
+  dying: number;
+  dead: boolean;
+  shield: number;
+  shieldBreak: number;
+  phase: number;
+  stun: number;
+  seq: number;
+}
+
+export interface Proj {
+  id: number;
+  x: number;
+  z: number;
+  vx: number;
+  vz: number;
+  r: number;
+  dmg: number;
+  life: number;
+  friendly: boolean;
+  pierce: number;
+  hit: number[];
+  empower: boolean;
+  breakShield: boolean;
+  kind: 'bolt' | 'orb' | 'lance';
+}
+
+export interface Hazard {
+  id: number;
+  kind: 'circle' | 'ring' | 'sector' | 'line';
+  x: number;
+  z: number;
+  ang: number;
+  r: number;
+  inner: number;
+  arc: number;
+  gap: number;
+  life: number;
+  max: number;
+  delay: number;
+  armed: boolean;
+  dmg: number;
+  mode: 'once' | 'dot' | 'warn';
+  follow: number;
+  spin: number;
+  expand: number;
+  orbit: number;
+  orbitAng: number;
+  color: Tint;
+  resolved: boolean;
+  tick: number;
+}
+
+export interface Zone {
+  x: number;
+  z: number;
+  r: number;
+  life: number;
+  tick: number;
+  dmg: number;
+}
+
+export interface Pickup {
+  id: number;
+  x: number;
+  z: number;
+  amount: number;
+  life: number;
+}
+
+export interface Orbiter {
+  ang: number;
+  temp: boolean;
+  life: number;
+  cool: Map<number, number>;
+}
+
+export interface FloatText {
+  id: number;
+  x: number;
+  z: number;
+  text: string;
+  life: number;
+  kind: 'dmg' | 'crit' | 'heal' | 'info';
+}
+
+export type FX =
+  | { t: 'hit'; x: number; z: number; crit: boolean; heavy: boolean; target: 'enemy' | 'player'; quiet?: boolean }
+  | { t: 'kill'; x: number; z: number; kind: string }
+  | { t: 'dash'; x: number; z: number; ang: number }
+  | { t: 'boom'; x: number; z: number; r: number; color: Tint }
+  | { t: 'clang'; x: number; z: number }
+  | { t: 'perfect'; x: number; z: number }
+  | { t: 'hurt' }
+  | { t: 'cast'; kind: string; x: number; z: number }
+  | { t: 'swing'; x: number; z: number; ang: number; r: number; arc: number; color: Tint }
+  | { t: 'pickup'; x: number; z: number }
+  | { t: 'link'; x: number; z: number; x2: number; z2: number }
+  | { t: 'shoot'; x: number; z: number; friendly: boolean };
+
+export interface Sim {
+  seed: number;
+  time: number;
+  mode: Mode;
+  aspect: AspectId;
+  phase: Phase;
+  ring: number;
+  arenaR: number;
+  score: number;
+  combo: number;
+  comboT: number;
+  maxCombo: number;
+  kills: number;
+  hitsTaken: number;
+  perfects: number;
+  dealt: number;
+  ringHits: number;
+  grace: number;
+  spawnT: number;
+  spawnN: number;
+  queue: EnemyKind[];
+  player: Actor;
+  enemies: Actor[];
+  projectiles: Proj[];
+  hazards: Hazard[];
+  zones: Zone[];
+  pickups: Pickup[];
+  orbiters: Orbiter[];
+  floats: FloatText[];
+  events: FX[];
+  ranks: Partial<Record<UpgradeId, number>>;
+  offers: Offer[];
+  banner: string;
+  sub: string;
+  bannerT: number;
+  hintT: number;
+  hitstop: number;
+  shake: number;
+  slowT: number;
+  spinBoost: number;
+  ceremony: 'win' | 'clear';
+  ceremonyT: number;
+  nextId: number;
+  settled: boolean;
+  trailAcc: number;
+}
+
+export const STEP = 1 / 60;
+const ARENA = 13.6;
+
+const BASE: Record<EnemyKind, { hp: number; r: number; speed: number; touch: number; special: number }> = {
+  mote: { hp: 36, r: 0.46, speed: 2.2, touch: 9, special: 0 },
+  dart: { hp: 46, r: 0.4, speed: 3.15, touch: 0, special: 15 },
+  spire: { hp: 40, r: 0.42, speed: 2.05, touch: 7, special: 12 },
+  aegis: { hp: 98, r: 0.64, speed: 1.7, touch: 11, special: 0 },
+  wisp: { hp: 15, r: 0.28, speed: 4.35, touch: 6, special: 0 },
+  warden: { hp: 260, r: 1.05, speed: 1.22, touch: 13, special: 20 },
+  boss: { hp: 1180, r: 1.52, speed: 2.05, touch: 14, special: 0 },
+};
+
+export function idleInput(): Input {
+  return {
+    moveX: 0,
+    moveZ: 0,
+    aimX: 1,
+    aimZ: 0,
+    aimActive: false,
+    attack: false,
+    heavyPressed: false,
+    dashPressed: false,
+    abilityPressed: false,
+  };
+}
+
+export function grade(sim: Sim): string {
+  const win = sim.phase === 'victory';
+  if ((win || sim.ring >= 8) && sim.hitsTaken <= 3 && sim.maxCombo >= 18) return 'S';
+  if (win && sim.hitsTaken <= 8) return 'A';
+  if (win || sim.ring >= 5) return 'B';
+  if (sim.ring >= 3) return 'C';
+  return 'D';
+}
+
+export function coolShake(sim: Sim, dt: number) {
+  sim.shake *= Math.exp(-3.1 * dt);
+  if (sim.shake < 0.001) sim.shake = 0;
+}
+
+export function createSim(aspect: AspectId, mode: Mode, seed = 1): Sim {
+  const hp = aspect === 'pulse' ? 86 : aspect === 'orbit' ? 100 : 112;
+  const sim: Sim = {
+    seed: seed | 0,
+    time: 0,
+    mode,
+    aspect,
+    phase: 'combat',
+    ring: 0,
+    arenaR: ARENA,
+    score: 0,
+    combo: 0,
+    comboT: 0,
+    maxCombo: 0,
+    kills: 0,
+    hitsTaken: 0,
+    perfects: 0,
+    dealt: 0,
+    ringHits: 0,
+    grace: 0,
+    spawnT: 0,
+    spawnN: 0,
+    queue: [],
+    player: makePlayer(hp),
+    enemies: [],
+    projectiles: [],
+    hazards: [],
+    zones: [],
+    pickups: [],
+    orbiters: [],
+    floats: [],
+    events: [],
+    ranks: {},
+    offers: [],
+    banner: '',
+    sub: '',
+    bannerT: 0,
+    hintT: 0,
+    hitstop: 0,
+    shake: 0,
+    slowT: 0,
+    spinBoost: 0,
+    ceremony: 'clear',
+    ceremonyT: 0,
+    nextId: 2,
+    settled: false,
+    trailAcc: 0,
+  };
+  sim.player.id = 1;
+  if (aspect === 'orbit') {
+    sim.orbiters.push(makeOrb(0, false), makeOrb(Math.PI, false));
+  }
+  startRing(sim);
+  return sim;
+}
+
+export function stepSim(sim: Sim, input: Input, dt: number): boolean {
+  if (sim.phase === 'victory' || sim.phase === 'defeat' || sim.phase === 'upgrade') return true;
+  if (sim.hitstop > 0) {
+    sim.hitstop = Math.max(0, sim.hitstop - dt);
+    decayFloats(sim, dt, false);
+    return false;
+  }
+  const slow = sim.slowT > 0 ? 0.42 : 1;
+  if (sim.slowT > 0) sim.slowT = Math.max(0, sim.slowT - dt);
+  sim.time += dt;
+  const edt = dt * slow;
+
+  if (sim.phase === 'ceremony') {
+    stepPlayer(sim, input, dt, false);
+    stepOrbiters(sim, dt, false);
+    clampActor(sim, sim.player);
+    stepPickups(sim, dt);
+    decayFloats(sim, dt, true);
+    sim.ceremonyT -= dt;
+    if (sim.ceremonyT <= 0) finishCeremony(sim);
+    return true;
+  }
+
+  stepPlayer(sim, input, dt, true);
+  stepOrbiters(sim, edt, true);
+  stepEnemies(sim, edt);
+  stepProjectiles(sim, dt, edt);
+  stepHazards(sim, edt);
+  stepZones(sim, edt);
+  stepPickups(sim, dt);
+  separate(sim);
+  clampAll(sim);
+  stepSpawner(sim, edt);
+  if (sim.comboT > 0) {
+    sim.comboT -= dt;
+    if (sim.comboT <= 0) sim.combo = 0;
+  }
+  decayFloats(sim, dt, true);
+  if (sim.phase === 'combat') checkEnd(sim);
+  return true;
+}
+
+export function acceptOffer(sim: Sim, index: number) {
+  if (sim.phase !== 'upgrade') return;
+  const offer = sim.offers[index];
+  if (!offer) return;
+  if (offer.type === 'heal') {
+    const before = sim.player.hp;
+    sim.player.hp = Math.min(sim.player.maxHp, sim.player.hp + offer.amount);
+    const got = Math.round(sim.player.hp - before);
+    if (got > 0) pushFloat(sim, sim.player.x, sim.player.z, `+${got}`, 'heal');
+  } else {
+    sim.ranks[offer.id] = rank(sim, offer.id) + 1;
+    if (offer.id === 'bulwark') {
+      sim.player.maxHp += 22;
+      sim.player.hp += 22;
+    }
+  }
+  sim.offers = [];
+  sim.ring += 1;
+  sim.ringHits = 0;
+  if (sim.combo > 0) sim.comboT = 2.35;
+  startRing(sim);
+}
+
+export function spawnEnemy(sim: Sim, kind: EnemyKind, x: number, z: number, elite = false): Actor {
+  const base = BASE[kind];
+  const scale = threat(sim);
+  const hp = Math.round(base.hp * scale * (elite ? 1.75 : 1));
+  const e = makeActor(kind);
+  e.id = sim.nextId++;
+  e.x = x;
+  e.z = z;
+  e.r = base.r * (elite ? 1.12 : 1);
+  e.hp = hp;
+  e.maxHp = hp;
+  e.speed = base.speed * (1 + sim.ring * 0.025) * (elite ? 1.05 : 1);
+  e.touch = Math.max(0, Math.round(base.touch * (0.9 + sim.ring * 0.055) * (elite ? 1.12 : 1)));
+  e.special = Math.round(base.special * (0.92 + sim.ring * 0.06));
+  e.elite = elite;
+  e.facing = Math.atan2(sim.player.z - z, sim.player.x - x);
+  if (kind === 'aegis') e.shield = 1;
+  if (kind === 'dart') {
+    e.ai = 'skirmish';
+    e.aiT = 0.75 + rand(sim) * 0.45;
+  } else if (kind === 'spire') {
+    e.ai = 'move';
+    e.aiT = 1.15;
+  } else if (kind === 'warden') {
+    e.ai = 'move';
+    e.aiT = 2.1;
+  } else if (kind === 'boss') {
+    e.ai = 'intro';
+    e.aiT = 1.25;
+    e.phase = 1;
+  } else {
+    e.ai = 'chase';
+    e.aiT = 0;
+  }
+  sim.enemies.push(e);
+  return e;
+}
+
+export function debugScene(sim: Sim, scene: string) {
+  if (scene === 'boss') {
+    sim.ring = 5;
+    sim.score = 4280;
+    sim.maxCombo = 16;
+    sim.combo = 6;
+    sim.comboT = 2;
+    startRing(sim);
+    sim.grace = 0;
+    const boss = sim.enemies.find((e) => e.kind === 'boss');
+    if (boss) {
+      boss.ai = 'idle';
+      boss.aiT = 10;
+      boss.phase = 2;
+      boss.hp = Math.round(boss.maxHp * 0.46);
+      sim.arenaR = 11.15;
+      startBossPattern(sim, boss, 'sweep');
+      startBossPattern(sim, boss, 'ring');
+    }
+    sim.banner = '蚀核';
+    sim.sub = RINGS[5].line;
+    sim.bannerT = 2.4;
+  } else if (scene === 'swarm') {
+    sim.ring = 4;
+    sim.queue = [];
+    sim.enemies = [];
+    sim.grace = 10;
+    sim.phase = 'combat';
+    sim.score = 2360;
+    const kinds: EnemyKind[] = ['wisp', 'dart', 'wisp', 'spire', 'mote', 'wisp', 'dart', 'aegis'];
+    kinds.forEach((kind, i) => {
+      const a = (i / kinds.length) * Math.PI * 2;
+      spawnEnemy(sim, kind, Math.cos(a) * 6.2, Math.sin(a) * 6.2, i === 3);
+    });
+    spawnEnemy(sim, 'warden', -2.4, 3.4, false);
+    sim.banner = '涌潮';
+    sim.sub = RINGS[4].line;
+    sim.bannerT = 2.2;
+  } else if (scene === 'upgrade') {
+    sim.queue = [];
+    sim.enemies = [];
+    sim.hazards = [];
+    sim.projectiles = [];
+    sim.grace = 0;
+    sim.score = 1860;
+    sim.combo = 12;
+    sim.comboT = 2;
+    sim.kills = 14;
+    sim.ring = 2;
+    sim.phase = 'upgrade';
+    sim.offers = [
+      { type: 'upgrade', id: 'flow' },
+      { type: 'upgrade', id: 'glass' },
+      { type: 'heal', amount: 28 },
+    ];
+    sim.banner = '';
+    sim.bannerT = 0;
+  }
+}
+
+export function debugWipe(sim: Sim) {
+  for (const e of [...sim.enemies]) {
+    if (!e.dead && e.dying <= 0) {
+      hurtEnemy(sim, e, 99999, e.x, e.z, { final: true, breakShield: true, noChain: true, quiet: true });
+    }
+  }
+  sim.queue = [];
+}
+
+function makePlayer(hp: number): Actor {
+  const p = makeActor('player');
+  p.hp = hp;
+  p.maxHp = hp;
+  p.r = 0.42;
+  p.invuln = 0.55;
+  p.abilityMax = 5.4;
+  p.dashMax = 0.98;
+  return p;
+}
+
+function makeActor(kind: Actor['kind']): Actor {
+  return {
+    id: 0,
+    kind,
+    x: 0,
+    z: 0,
+    vx: 0,
+    vz: 0,
+    r: 0.4,
+    hp: 1,
+    maxHp: 1,
+    facing: 0,
+    hurt: 0,
+    invuln: 0,
+    dashT: 0,
+    dashCd: 0,
+    dashMax: 1,
+    dashAng: 0,
+    perfectUsed: false,
+    swingT: 0,
+    swingDur: 0.16,
+    swingStep: 0,
+    swingHit: false,
+    comboWindow: 0,
+    heavyWind: 0,
+    abilityCd: 0,
+    abilityMax: 5.4,
+    empowerT: 0,
+    fireCd: 0,
+    fireMax: 0.23,
+    lungeT: 0,
+    lungeAng: 0,
+    lungeHit: [],
+    touchCd: 0,
+    touch: 0,
+    special: 0,
+    speed: 0,
+    ai: 'chase',
+    aiT: 0,
+    mark: 0,
+    elite: false,
+    dying: 0,
+    dead: false,
+    shield: 0,
+    shieldBreak: 0,
+    phase: 1,
+    stun: 0,
+    seq: 0,
+  };
+}
+
+function makeOrb(ang: number, temp: boolean): Orbiter {
+  return { ang, temp, life: temp ? 6 : 999, cool: new Map() };
+}
+
+function startRing(sim: Sim) {
+  sim.enemies = [];
+  sim.projectiles = [];
+  sim.hazards = [];
+  sim.zones = [];
+  sim.phase = 'combat';
+  sim.grace = 1.12;
+  sim.spawnT = 0.35;
+  sim.arenaR = ARENA;
+  const info = RINGS[sim.ring % 6];
+  sim.banner = info.name;
+  sim.sub = info.line;
+  sim.bannerT = 2.7;
+  sim.hintT = sim.ring === 0 ? 8 : 0;
+  const p = sim.player;
+  p.swingT = 0;
+  p.heavyWind = 0;
+  p.dashT = 0;
+  p.lungeT = 0;
+  p.invuln = Math.max(p.invuln, 0.35);
+  if (sim.ring % 6 === 5) {
+    sim.queue = [];
+    spawnEnemy(sim, 'boss', 0, -5.6, false);
+  } else {
+    sim.queue = buildQueue(sim.ring);
+  }
+}
+
+function buildQueue(ring: number): EnemyKind[] {
+  const c = ring % 6;
+  const q: EnemyKind[] = [];
+  const add = (k: EnemyKind, n: number) => {
+    for (let i = 0; i < n; i++) q.push(k);
+  };
+  if (c === 0) add('mote', 6);
+  else if (c === 1) {
+    add('mote', 3);
+    add('dart', 5);
+  } else if (c === 2) {
+    add('dart', 3);
+    add('spire', 4);
+    add('dart', 2);
+  } else if (c === 3) {
+    add('mote', 1);
+    add('spire', 1);
+    add('aegis', 1);
+    add('spire', 1);
+    add('aegis', 1);
+    add('mote', 1);
+    add('aegis', 1);
+    add('spire', 1);
+  } else if (c === 4) {
+    add('wisp', 4);
+    add('warden', 1);
+    add('wisp', 6);
+    add('dart', 3);
+  }
+  return q;
+}
+
+function capFor(ring: number): number {
+  return [4, 5, 5, 5, 8, 1][ring % 6];
+}
+
+function intervalFor(ring: number): number {
+  return [0.92, 0.78, 0.84, 0.88, 0.48, 1][ring % 6];
+}
+
+function threat(sim: Sim): number {
+  return 1 + sim.ring * 0.18;
+}
+
+function rank(sim: Sim, id: UpgradeId): number {
+  return sim.ranks[id] ?? 0;
+}
+
+function damageMul(sim: Sim): number {
+  let m = 1 + 0.12 * rank(sim, 'keen');
+  if (rank(sim, 'glass')) m *= 1.32;
+  const res = rank(sim, 'resonance');
+  if (res) m *= 1 + Math.min(sim.combo, 30) * 0.012 * res;
+  return m;
+}
+
+function speedOf(sim: Sim): number {
+  const base = sim.aspect === 'pulse' ? 7.7 : sim.aspect === 'orbit' ? 7.25 : 7.15;
+  return base * (1 + 0.08 * rank(sim, 'fleet'));
+}
+
+function tempo(sim: Sim): number {
+  return 1 + 0.12 * rank(sim, 'tempo');
+}
+
+function rand(sim: Sim): number {
+  sim.seed = (sim.seed + 0x6d2b79f5) | 0;
+  let t = Math.imul(sim.seed ^ (sim.seed >>> 15), 1 | sim.seed);
+  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+}
+
+export function angleDiff(a: number, b: number): number {
+  let d = a - b;
+  d = ((d + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI;
+  return d;
+}
+
+function inSector(px: number, pz: number, ox: number, oz: number, facing: number, range: number, arc: number): boolean {
+  const dx = px - ox;
+  const dz = pz - oz;
+  const dist = Math.hypot(dx, dz);
+  if (dist <= 0.001) return true;
+  if (dist > range) return false;
+  return Math.abs(angleDiff(Math.atan2(dz, dx), facing)) <= arc * 0.5;
+}
+
+function approachAngle(current: number, target: number, maxStep: number): number {
+  const d = angleDiff(target, current);
+  return current + Math.max(-maxStep, Math.min(maxStep, d));
+}
+
+function pushFloat(sim: Sim, x: number, z: number, text: string, kind: FloatText['kind']) {
+  sim.floats.push({ id: sim.nextId++, x, z, text, life: 0.78, kind });
+  if (sim.floats.length > 18) sim.floats.shift();
+}
+
+function decayFloats(sim: Sim, dt: number, banners: boolean) {
+  for (const f of sim.floats) f.life -= dt;
+  sim.floats = sim.floats.filter((f) => f.life > 0);
+  if (!banners) return;
+  sim.bannerT = Math.max(0, sim.bannerT - dt);
+  if (sim.hintT > 0) sim.hintT -= dt;
+}
+
+function stepPlayer(sim: Sim, input: Input, dt: number, canFight: boolean) {
+  const p = sim.player;
+  p.vx *= Math.exp(-9 * dt);
+  p.vz *= Math.exp(-9 * dt);
+  p.x += p.vx * dt;
+  p.z += p.vz * dt;
+  p.invuln = Math.max(0, p.invuln - dt);
+  p.hurt = Math.max(0, p.hurt - dt);
+  p.empowerT = Math.max(0, p.empowerT - dt);
+  p.dashCd = Math.max(0, p.dashCd - dt);
+  p.abilityCd = Math.max(0, p.abilityCd - dt);
+  p.fireCd = Math.max(0, p.fireCd - dt);
+  p.comboWindow = Math.max(0, p.comboWindow - dt);
+  if (sim.spinBoost > 0) sim.spinBoost = Math.max(0, sim.spinBoost - dt);
+
+  if (input.aimActive && Math.hypot(input.aimX, input.aimZ) > 0.01) {
+    p.facing = Math.atan2(input.aimZ, input.aimX);
+  } else if (Math.hypot(input.moveX, input.moveZ) > 0.25 && p.dashT <= 0 && p.lungeT <= 0) {
+    p.facing = Math.atan2(input.moveZ, input.moveX);
+  }
+
+  if (canFight && input.dashPressed && p.dashCd <= 0 && p.dashT <= 0) beginDash(sim, input);
+
+  if (p.dashT > 0) {
+    p.dashT -= dt;
+    p.x += Math.cos(p.dashAng) * 34 * dt;
+    p.z += Math.sin(p.dashAng) * 34 * dt;
+    if (rank(sim, 'trail') > 0) dropTrail(sim, dt);
+    if (p.dashT <= 0) p.perfectUsed = false;
+    return;
+  }
+
+  if (p.lungeT > 0) {
+    stepLunge(sim, dt);
+    return;
+  }
+
+  let casted = false;
+  if (canFight && input.abilityPressed && p.abilityCd <= 0) {
+    castAbility(sim);
+    casted = true;
+  }
+  if (canFight && !casted) stepWeapons(sim, input, dt);
+
+  const mv = Math.hypot(input.moveX, input.moveZ);
+  if (mv > 0.04 && p.lungeT <= 0) {
+    const slowm = p.heavyWind > 0 ? 0.38 : p.swingT > 0 ? 0.62 : 1;
+    const sp = speedOf(sim) * slowm * Math.min(1, mv);
+    p.x += (input.moveX / mv) * sp * dt;
+    p.z += (input.moveZ / mv) * sp * dt;
+  }
+}
+
+function beginDash(sim: Sim, input: Input) {
+  const p = sim.player;
+  let ang = p.facing;
+  if (Math.hypot(input.moveX, input.moveZ) > 0.2) ang = Math.atan2(input.moveZ, input.moveX);
+  else if (input.aimActive && Math.hypot(input.aimX, input.aimZ) > 0.2) ang = Math.atan2(input.aimZ, input.aimX);
+  p.dashAng = ang;
+  p.dashT = 0.15;
+  const cd = Math.max(0.28, 0.98 * (1 - 0.15 * rank(sim, 'secondWind')));
+  p.dashCd = cd;
+  p.dashMax = cd;
+  p.perfectUsed = false;
+  p.swingT = 0;
+  p.heavyWind = 0;
+  p.lungeT = 0;
+  sim.trailAcc = 0;
+  sim.events.push({ t: 'dash', x: p.x, z: p.z, ang });
+}
+
+function dropTrail(sim: Sim, dt: number) {
+  sim.trailAcc += dt;
+  if (sim.trailAcc < 0.05) return;
+  sim.trailAcc = 0;
+  const trails = rank(sim, 'trail');
+  sim.zones.push({
+    x: sim.player.x,
+    z: sim.player.z,
+    r: 0.74,
+    life: 0.36 + trails * 0.14,
+    tick: 0,
+    dmg: 6 + trails * 3,
+  });
+  if (sim.zones.length > 28) sim.zones.shift();
+}
+
+function castAbility(sim: Sim) {
+  const p = sim.player;
+  p.heavyWind = 0;
+  p.swingT = 0;
+  if (sim.aspect === 'blade') {
+    p.lungeT = 0.18;
+    p.lungeAng = p.facing;
+    p.lungeHit = [];
+    p.abilityCd = 5.25;
+    p.abilityMax = 5.25;
+    sim.events.push({ t: 'cast', kind: 'blade', x: p.x, z: p.z });
+    return;
+  }
+  if (sim.aspect === 'orbit') {
+    const n = 3;
+    for (let i = 0; i < n; i++) sim.orbiters.push(makeOrb(p.facing + (i * Math.PI * 2) / n, true));
+    sim.spinBoost = 6.2;
+    p.abilityCd = 6.3;
+    p.abilityMax = 6.3;
+    sim.events.push({ t: 'cast', kind: 'orbit', x: p.x, z: p.z });
+    sim.events.push({ t: 'boom', x: p.x, z: p.z, r: 2.1, color: 'cyan' });
+    return;
+  }
+  for (const e of sim.enemies) {
+    if (e.dead || e.dying > 0) continue;
+    if (Math.hypot(e.x - p.x, e.z - p.z) <= 3.55 + e.r) {
+      hurtEnemy(sim, e, 26, p.x, p.z, { empower: true, breakShield: true, knock: 6.5, heavy: true });
+    }
+  }
+  cutRadius(sim, 3.7);
+  sim.events.push({ t: 'boom', x: p.x, z: p.z, r: 3.5, color: 'violet' });
+  sim.events.push({ t: 'cast', kind: 'pulse', x: p.x, z: p.z });
+  p.abilityCd = 5.5;
+  p.abilityMax = 5.5;
+  sim.hitstop = Math.max(sim.hitstop, 0.045);
+}
+
+function stepLunge(sim: Sim, dt: number) {
+  const p = sim.player;
+  p.lungeT -= dt;
+  p.x += Math.cos(p.lungeAng) * 23 * dt;
+  p.z += Math.sin(p.lungeAng) * 23 * dt;
+  p.facing = p.lungeAng;
+  for (const e of sim.enemies) {
+    if (e.dead || e.dying > 0 || p.lungeHit.includes(e.id)) continue;
+    if (Math.hypot(e.x - p.x, e.z - p.z) < e.r + 1.15) {
+      p.lungeHit.push(e.id);
+      hurtEnemy(sim, e, 44, p.x, p.z, { empower: true, breakShield: true, knock: 5.5, heavy: true });
+    }
+  }
+  cutRadius(sim, 1.35);
+  if (p.lungeT <= 0) sim.events.push({ t: 'swing', x: p.x, z: p.z, ang: p.lungeAng, r: 2.4, arc: 1.2, color: 'gold' });
+}
+
+function stepWeapons(sim: Sim, input: Input, dt: number) {
+  const p = sim.player;
+  const rate = tempo(sim);
+  if (p.heavyWind > 0) {
+    p.heavyWind -= dt;
+    if (p.heavyWind <= 0) releaseHeavy(sim);
+    return;
+  }
+  if (p.swingT > 0) {
+    const prev = p.swingT;
+    p.swingT -= dt;
+    const hitAt = p.swingDur * 0.42;
+    if (!p.swingHit && prev >= hitAt && p.swingT < hitAt) {
+      p.swingHit = true;
+      resolveSwing(sim);
+    }
+    if (p.swingT <= 0) {
+      p.swingT = 0;
+      p.comboWindow = 0.5;
+    }
+    return;
+  }
+  if (input.heavyPressed) {
+    p.heavyWind = 0.32;
+    p.comboWindow = 0;
+    sim.events.push({ t: 'cast', kind: 'heavy', x: p.x, z: p.z });
+    return;
+  }
+  if (sim.aspect === 'pulse') {
+    if (input.attack && p.fireCd <= 0) {
+      fireBolt(sim, false);
+      p.fireMax = 0.23 / rate;
+      p.fireCd = p.fireMax;
+    }
+    return;
+  }
+  if (input.attack) startLight(sim, rate);
+}
+
+function startLight(sim: Sim, rate: number) {
+  const p = sim.player;
+  if (p.comboWindow > 0) p.swingStep = (p.swingStep + 1) % 3;
+  else p.swingStep = 0;
+  const durs = [0.16, 0.16, 0.28];
+  p.swingDur = durs[p.swingStep] / rate;
+  p.swingT = p.swingDur;
+  p.swingHit = false;
+  p.comboWindow = 0;
+}
+
+function lightProfile(sim: Sim, step: number) {
+  if (sim.aspect === 'orbit') {
+    return [
+      { dmg: 11, range: 1.9, arc: 1.05, knock: 1.8, finisher: false },
+      { dmg: 14, range: 2.0, arc: 1.15, knock: 2.2, finisher: false },
+      { dmg: 22, range: 2.25, arc: 1.5, knock: 4.6, finisher: true },
+    ][step];
+  }
+  return [
+    { dmg: 14, range: 2.25, arc: 1.2, knock: 2.2, finisher: false },
+    { dmg: 18, range: 2.4, arc: 1.32, knock: 2.8, finisher: false },
+    { dmg: 32, range: 2.85, arc: 1.75, knock: 6.2, finisher: true },
+  ][step];
+}
+
+function resolveSwing(sim: Sim) {
+  const p = sim.player;
+  const prof = lightProfile(sim, p.swingStep);
+  const color: Tint = sim.aspect === 'orbit' ? 'cyan' : 'gold';
+  for (const e of sim.enemies) {
+    if (e.dead || e.dying > 0) continue;
+    if (inSector(e.x, e.z, p.x, p.z, p.facing, prof.range + e.r * 0.65, prof.arc)) {
+      hurtEnemy(sim, e, prof.dmg, p.x, p.z, {
+        empower: true,
+        breakShield: prof.finisher,
+        knock: prof.knock,
+        heavy: prof.finisher,
+      });
+    }
+  }
+  cutProjectiles(sim, prof.range + 0.3, prof.arc);
+  sim.events.push({ t: 'swing', x: p.x, z: p.z, ang: p.facing, r: prof.range, arc: prof.arc, color });
+}
+
+function releaseHeavy(sim: Sim) {
+  const p = sim.player;
+  if (sim.aspect === 'pulse') {
+    fireBolt(sim, true);
+    sim.events.push({ t: 'boom', x: p.x, z: p.z, r: 1.4, color: 'violet' });
+  } else if (sim.aspect === 'orbit') {
+    for (const e of sim.enemies) {
+      if (e.dead || e.dying > 0) continue;
+      if (Math.hypot(e.x - p.x, e.z - p.z) < 2.75 + e.r) {
+        hurtEnemy(sim, e, 28, p.x, p.z, { empower: true, breakShield: true, knock: 5.2, heavy: true });
+      }
+    }
+    cutRadius(sim, 2.9);
+    sim.events.push({ t: 'boom', x: p.x, z: p.z, r: 2.75, color: 'cyan' });
+  } else {
+    for (const e of sim.enemies) {
+      if (e.dead || e.dying > 0) continue;
+      if (inSector(e.x, e.z, p.x, p.z, p.facing, 3.2 + e.r * 0.5, 2.5)) {
+        hurtEnemy(sim, e, 46, p.x, p.z, { empower: true, breakShield: true, knock: 7, heavy: true });
+      }
+    }
+    cutProjectiles(sim, 3.3, 2.5);
+    sim.events.push({ t: 'swing', x: p.x, z: p.z, ang: p.facing, r: 3.2, arc: 2.5, color: 'gold' });
+  }
+  sim.hitstop = Math.max(sim.hitstop, 0.05);
+  p.comboWindow = 0;
+  p.swingStep = 0;
+}
+
+function fireBolt(sim: Sim, heavy: boolean) {
+  const p = sim.player;
+  const ang = p.facing;
+  const speed = heavy ? 30 : 26;
+  const empower = p.empowerT > 0;
+  addProj(sim, {
+    x: p.x + Math.cos(ang) * 0.55,
+    z: p.z + Math.sin(ang) * 0.55,
+    vx: Math.cos(ang) * speed,
+    vz: Math.sin(ang) * speed,
+    r: heavy ? 0.32 : 0.18,
+    dmg: heavy ? 38 : 11,
+    life: heavy ? 0.48 : 0.58,
+    friendly: true,
+    pierce: heavy ? 5 : 1,
+    empower,
+    breakShield: heavy,
+    kind: heavy ? 'lance' : 'bolt',
+  });
+  sim.events.push({ t: 'shoot', x: p.x, z: p.z, friendly: true });
+}
+
+function stepOrbiters(sim: Sim, dt: number, damage: boolean) {
+  const p = sim.player;
+  const spin = (2.5 + (sim.spinBoost > 0 ? 3.4 : 0)) * dt;
+  for (const o of sim.orbiters) {
+    o.ang += spin;
+    if (o.temp) o.life -= dt;
+    if (!damage) continue;
+    const x = p.x + Math.cos(o.ang) * 1.48;
+    const z = p.z + Math.sin(o.ang) * 1.48;
+    for (const e of sim.enemies) {
+      if (e.dead || e.dying > 0) continue;
+      const last = o.cool.get(e.id) ?? -10;
+      if (sim.time - last < 0.38) continue;
+      if (Math.hypot(e.x - x, e.z - z) < e.r + 0.32) {
+        o.cool.set(e.id, sim.time);
+        const raw = 6.5 * (o.temp ? 1.2 : 1) * (sim.spinBoost > 0 ? 1.25 : 1);
+        hurtEnemy(sim, e, raw, x, z, { knock: 0.6, noChain: true, quiet: true });
+      }
+    }
+  }
+  sim.orbiters = sim.orbiters.filter((o) => !o.temp || o.life > 0);
+}
+
+function stepEnemies(sim: Sim, dt: number) {
+  for (const e of sim.enemies) {
+    if (e.dead) continue;
+    if (e.dying > 0) {
+      e.dying -= dt;
+      if (e.dying <= 0) e.dead = true;
+      continue;
+    }
+    e.hurt = Math.max(0, e.hurt - dt);
+    if (e.kind === 'aegis') {
+      if (e.shieldBreak > 0) {
+        e.shieldBreak -= dt;
+        e.shield = 0;
+        if (e.shieldBreak <= 0) e.shield = 1;
+      }
+    }
+    e.vx *= Math.exp(-8 * dt);
+    e.vz *= Math.exp(-8 * dt);
+    e.x += e.vx * dt;
+    e.z += e.vz * dt;
+    if (e.stun > 0) {
+      e.stun -= dt;
+      continue;
+    }
+    if (e.kind === 'boss') stepBoss(sim, e, dt);
+    else if (e.kind === 'dart') stepDart(sim, e, dt);
+    else if (e.kind === 'spire') stepSpire(sim, e, dt);
+    else if (e.kind === 'warden') stepWarden(sim, e, dt);
+    else if (e.kind === 'wisp') stepWisp(sim, e, dt);
+    else stepChaser(sim, e, dt);
+    contact(sim, e, dt);
+  }
+  sim.enemies = sim.enemies.filter((e) => !e.dead);
+}
+
+function stepChaser(sim: Sim, e: Actor, dt: number) {
+  const p = sim.player;
+  moveToward(e, p.x, p.z, e.speed, dt);
+}
+
+function stepWisp(sim: Sim, e: Actor, dt: number) {
+  const p = sim.player;
+  const ang = Math.atan2(p.z - e.z, p.x - e.x);
+  const wob = Math.sin(sim.time * 6.2 + e.id) * 1.15;
+  e.x += (Math.cos(ang) * e.speed + Math.cos(ang + Math.PI / 2) * wob) * dt;
+  e.z += (Math.sin(ang) * e.speed + Math.sin(ang + Math.PI / 2) * wob) * dt;
+  e.facing = ang;
+}
+
+function stepDart(sim: Sim, e: Actor, dt: number) {
+  const p = sim.player;
+  if (e.ai === 'skirmish') {
+    e.aiT -= dt;
+    strafe(e, p.x, p.z, 4.5, e.speed, dt, e.id % 2 === 0 ? 1 : -1);
+    if (e.aiT <= 0) {
+      e.ai = 'windup';
+      e.aiT = 0.46;
+      e.dashAng = Math.atan2(p.z - e.z, p.x - e.x);
+      e.facing = e.dashAng;
+      addHazard(sim, { kind: 'line', x: e.x, z: e.z, ang: e.facing, r: 6.4, life: 0.46, mode: 'warn', color: 'gold' });
+    }
+  } else if (e.ai === 'windup') {
+    e.aiT -= dt;
+    e.facing = e.dashAng;
+    if (e.aiT <= 0) {
+      e.ai = 'lunge';
+      e.aiT = 0.26;
+      e.touchCd = 0;
+    }
+  } else if (e.ai === 'lunge') {
+    e.aiT -= dt;
+    e.x += Math.cos(e.dashAng) * 16.5 * dt;
+    e.z += Math.sin(e.dashAng) * 16.5 * dt;
+    e.facing = e.dashAng;
+    if (e.aiT <= 0) {
+      e.ai = 'recover';
+      e.aiT = 0.4;
+    }
+  } else {
+    e.aiT -= dt;
+    if (e.aiT <= 0) {
+      e.ai = 'skirmish';
+      e.aiT = 0.65 + rand(sim) * 0.55;
+    }
+  }
+}
+
+function stepSpire(sim: Sim, e: Actor, dt: number) {
+  const p = sim.player;
+  const dx = p.x - e.x;
+  const dz = p.z - e.z;
+  const d = Math.hypot(dx, dz) || 1;
+  if (e.ai === 'aim') {
+    e.aiT -= dt;
+    const ang = Math.atan2(dz, dx);
+    e.facing = ang;
+    const h = sim.hazards.find((item) => item.id === e.mark);
+    if (h) {
+      h.ang = ang;
+      h.x = e.x;
+      h.z = e.z;
+      h.r = Math.min(11, d);
+      h.life = Math.max(h.life, 0.1);
+    }
+    e.x += (-dz / d) * e.speed * 0.45 * dt;
+    e.z += (dx / d) * e.speed * 0.45 * dt;
+    if (e.aiT <= 0) {
+      const sp = 9.4;
+      addProj(sim, {
+        x: e.x + Math.cos(ang) * 0.7,
+        z: e.z + Math.sin(ang) * 0.7,
+        vx: Math.cos(ang) * sp,
+        vz: Math.sin(ang) * sp,
+        r: 0.26,
+        dmg: e.special,
+        life: 2.5,
+        friendly: false,
+        pierce: 1,
+        empower: false,
+        breakShield: false,
+        kind: 'orb',
+      });
+      sim.events.push({ t: 'shoot', x: e.x, z: e.z, friendly: false });
+      e.ai = 'move';
+      e.aiT = 1.65;
+      e.mark = 0;
+    }
+    return;
+  }
+  if (d < 6.1) {
+    e.x -= (dx / d) * e.speed * dt;
+    e.z -= (dz / d) * e.speed * dt;
+  } else if (d > 9) {
+    e.x += (dx / d) * e.speed * dt;
+    e.z += (dz / d) * e.speed * dt;
+  } else {
+    e.x += (-dz / d) * e.speed * 0.85 * dt;
+    e.z += (dx / d) * e.speed * 0.85 * dt;
+  }
+  e.facing = Math.atan2(dz, dx);
+  e.aiT -= dt;
+  if (e.aiT <= 0 && d < 13.5) {
+    e.ai = 'aim';
+    e.aiT = 0.4;
+    const ang = Math.atan2(dz, dx);
+    const h = addHazard(sim, {
+      kind: 'line',
+      x: e.x,
+      z: e.z,
+      ang,
+      r: Math.min(d, 11),
+      life: 0.5,
+      mode: 'warn',
+      color: 'gold',
+    });
+    e.mark = h.id;
+  }
+}
+
+function stepWarden(sim: Sim, e: Actor, dt: number) {
+  const p = sim.player;
+  if (e.ai === 'slam') {
+    e.aiT -= dt;
+    e.facing = Math.atan2(p.z - e.z, p.x - e.x);
+    if (e.aiT <= 0) {
+      e.ai = 'move';
+      e.aiT = 2.5;
+    }
+    return;
+  }
+  moveToward(e, p.x, p.z, e.speed, dt);
+  e.aiT -= dt;
+  if (e.aiT <= 0) {
+    e.ai = 'slam';
+    e.aiT = 0.78;
+    let x = p.x;
+    let z = p.z;
+    const rad = Math.hypot(x, z);
+    const maxR = sim.arenaR - 2.3;
+    if (rad > maxR && rad > 0) {
+      x = (x / rad) * maxR;
+      z = (z / rad) * maxR;
+    }
+    addHazard(sim, {
+      kind: 'circle',
+      x,
+      z,
+      r: 2.6,
+      delay: 0.78,
+      life: 0.2,
+      mode: 'once',
+      dmg: e.special,
+      color: 'ember',
+    });
+  }
+}
+
+function stepBoss(sim: Sim, b: Actor, dt: number) {
+  const p = sim.player;
+  if (b.phase === 1 && b.hp <= b.maxHp * 0.52) {
+    b.phase = 2;
+    sim.arenaR = 11.15;
+    sim.banner = '蚀相';
+    sim.sub = '星环开始收缩。';
+    sim.bannerT = 1.7;
+    sim.events.push({ t: 'boom', x: b.x, z: b.z, r: 4.2, color: 'gold' });
+    sim.hitstop = Math.max(sim.hitstop, 0.07);
+    sim.shake = Math.min(1, sim.shake + 0.72);
+  }
+  if (b.ai !== 'charge' && b.ai !== 'chargeWind') {
+    const want = Math.atan2(p.z - b.z, p.x - b.x);
+    b.facing = approachAngle(b.facing, want, dt * (b.phase === 2 ? 2.5 : 1.85));
+  }
+  if (sim.grace > 0 || b.ai === 'intro') {
+    if (b.ai === 'intro') {
+      b.aiT -= dt;
+      if (b.aiT <= 0 && sim.grace <= 0) {
+        b.ai = 'idle';
+        b.aiT = 0.55;
+      }
+    }
+    return;
+  }
+  const dist = Math.hypot(p.x - b.x, p.z - b.z);
+  if (b.ai !== 'charge' && b.ai !== 'chargeWind') {
+    if (dist > 5.8) moveToward(b, p.x, p.z, b.speed, dt);
+    else if (dist < 3.25) moveToward(b, p.x, p.z, -b.speed * 0.75, dt);
+  }
+  b.aiT -= dt;
+  if (b.ai === 'chargeWind') {
+    if (b.aiT <= 0) {
+      b.ai = 'charge';
+      b.aiT = 0.4;
+    }
+  } else if (b.ai === 'charge') {
+    b.x += Math.cos(b.dashAng) * 20 * dt;
+    b.z += Math.sin(b.dashAng) * 20 * dt;
+    b.facing = b.dashAng;
+    if (b.aiT <= 0) {
+      b.ai = 'idle';
+      b.aiT = b.phase === 2 ? 0.36 : 0.6;
+    }
+  } else if (b.ai === 'idle' && b.aiT <= 0) {
+    const list = b.phase === 2 ? ['sweep', 'orbs', 'ring', 'charge', 'summon'] : ['sweep', 'ring', 'charge', 'summon'];
+    const name = list[b.seq % list.length];
+    b.seq += 1;
+    startBossPattern(sim, b, name);
+  } else if (b.aiT <= 0 && b.ai !== 'idle') {
+    b.ai = 'idle';
+    b.aiT = b.phase === 2 ? 0.34 : 0.55;
+  }
+}
+
+function startBossPattern(sim: Sim, b: Actor, name: string) {
+  const p = sim.player;
+  if (name === 'sweep') {
+    b.ai = 'sweep';
+    b.aiT = b.phase === 2 ? 2.15 : 2.5;
+    const toP = Math.atan2(p.z - b.z, p.x - b.x);
+    addHazard(sim, {
+      kind: 'sector',
+      x: b.x,
+      z: b.z,
+      ang: toP - 1.35,
+      r: b.phase === 2 ? 10.4 : 9.1,
+      arc: b.phase === 2 ? 1.12 : 0.98,
+      life: b.aiT,
+      mode: 'dot',
+      dmg: b.phase === 2 ? 11 : 9,
+      follow: b.id,
+      spin: b.phase === 2 ? 1.62 : 1.18,
+      color: 'ember',
+    });
+    return;
+  }
+  if (name === 'ring') {
+    b.ai = 'ring';
+    b.aiT = 2.3;
+    addHazard(sim, {
+      kind: 'ring',
+      x: b.x,
+      z: b.z,
+      ang: rand(sim) * Math.PI * 2,
+      r: 1.6,
+      inner: 0.45,
+      gap: 1.08,
+      expand: 6.3,
+      life: 2.15,
+      delay: 0.26,
+      mode: 'once',
+      dmg: 16 + sim.ring,
+      follow: b.id,
+      color: 'ember',
+    });
+    return;
+  }
+  if (name === 'charge') {
+    b.ai = 'chargeWind';
+    b.aiT = 0.56;
+    const ang = Math.atan2(p.z - b.z, p.x - b.x);
+    b.facing = ang;
+    b.dashAng = ang;
+    addHazard(sim, { kind: 'line', x: b.x, z: b.z, ang, r: 12, life: 0.56, mode: 'warn', color: 'gold' });
+    return;
+  }
+  if (name === 'summon') {
+    b.ai = 'summon';
+    b.aiT = 0.35;
+    const n = b.phase === 2 ? 3 : 2;
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2 + rand(sim);
+      const kind = b.phase === 2 && i === 0 ? 'spire' : 'dart';
+      spawnEnemy(sim, kind, b.x + Math.cos(a) * 4.4, b.z + Math.sin(a) * 4.4, false);
+    }
+    return;
+  }
+  b.ai = 'orbs';
+  b.aiT = 4.1;
+  for (let i = 0; i < 2; i++) {
+    addHazard(sim, {
+      kind: 'circle',
+      x: b.x,
+      z: b.z,
+      r: 0.82,
+      life: 4.1,
+      mode: 'dot',
+      dmg: 8,
+      follow: b.id,
+      orbit: 3.35,
+      orbitAng: i * Math.PI,
+      spin: 1.75,
+      color: 'violet',
+    });
+  }
+}
+
+function contact(sim: Sim, e: Actor, dt: number) {
+  e.touchCd = Math.max(0, e.touchCd - dt);
+  const p = sim.player;
+  if (Math.hypot(e.x - p.x, e.z - p.z) > e.r + p.r + 0.04) return;
+  if (e.touchCd > 0) return;
+  let dmg = e.touch;
+  if (e.ai === 'lunge') dmg = e.special;
+  if (e.kind === 'boss' && e.ai === 'charge') dmg = Math.round(e.touch * 1.45);
+  if (dmg <= 0) return;
+  e.touchCd = e.ai === 'lunge' ? 0.48 : 0.7;
+  hurtPlayer(sim, dmg, e.x, e.z);
+}
+
+function moveToward(e: Actor, tx: number, tz: number, speed: number, dt: number) {
+  const dx = tx - e.x;
+  const dz = tz - e.z;
+  const len = Math.hypot(dx, dz) || 1;
+  e.x += (dx / len) * speed * dt;
+  e.z += (dz / len) * speed * dt;
+  if (len > 0.04) e.facing = Math.atan2(dz, dx);
+}
+
+function strafe(e: Actor, px: number, pz: number, want: number, speed: number, dt: number, dir: number) {
+  const dx = e.x - px;
+  const dz = e.z - pz;
+  const d = Math.hypot(dx, dz) || 1;
+  const radial = d - want;
+  const rx = dx / d;
+  const rz = dz / d;
+  e.x += (-rz * dir * speed - rx * radial * 1.7) * dt;
+  e.z += (rx * dir * speed - rz * radial * 1.7) * dt;
+  e.facing = Math.atan2(pz - e.z, px - e.x);
+}
+
+function stepProjectiles(sim: Sim, dt: number, edt: number) {
+  for (const pr of sim.projectiles) {
+    const step = pr.friendly ? dt : edt;
+    pr.life -= step;
+    pr.x += pr.vx * step;
+    pr.z += pr.vz * step;
+    if (pr.friendly) {
+      for (const e of sim.enemies) {
+        if (e.dead || e.dying > 0 || pr.hit.includes(e.id)) continue;
+        if (Math.hypot(e.x - pr.x, e.z - pr.z) <= e.r + pr.r) {
+          pr.hit.push(e.id);
+          hurtEnemy(sim, e, pr.dmg, pr.x, pr.z, {
+            empower: pr.empower,
+            breakShield: pr.breakShield,
+            knock: pr.kind === 'lance' ? 3.4 : 1.4,
+            heavy: pr.kind === 'lance',
+          });
+          pr.empower = false;
+          if (pr.hit.length >= pr.pierce) pr.life = 0;
+        }
+      }
+    } else if (Math.hypot(sim.player.x - pr.x, sim.player.z - pr.z) <= sim.player.r + pr.r) {
+      hurtPlayer(sim, pr.dmg, pr.x, pr.z);
+      pr.life = 0;
+    }
+  }
+  const limit = sim.arenaR + 3;
+  sim.projectiles = sim.projectiles.filter((pr) => pr.life > 0 && Math.hypot(pr.x, pr.z) < limit);
+}
+
+function stepHazards(sim: Sim, dt: number) {
+  for (const h of sim.hazards) {
+    if (h.follow) {
+      const host = sim.enemies.find((e) => e.id === h.follow);
+      if (host) {
+        if (h.orbit > 0) {
+          h.orbitAng += h.spin * dt;
+          h.x = host.x + Math.cos(h.orbitAng) * h.orbit;
+          h.z = host.z + Math.sin(h.orbitAng) * h.orbit;
+        } else {
+          h.x = host.x;
+          h.z = host.z;
+          h.ang += h.spin * dt;
+        }
+      }
+    } else if (h.spin) {
+      h.ang += h.spin * dt;
+    }
+    if (h.expand) {
+      h.inner += h.expand * dt;
+      h.r += h.expand * dt;
+    }
+    if (h.delay > 0) {
+      h.delay -= dt;
+      continue;
+    }
+    h.armed = true;
+    h.life -= dt;
+    if (h.mode === 'warn' || h.dmg <= 0) continue;
+    if (h.mode === 'once') {
+      if (!h.resolved && playerInside(sim, h)) {
+        h.resolved = true;
+        hurtPlayer(sim, h.dmg, h.x, h.z);
+      }
+    } else if (h.mode === 'dot') {
+      h.tick -= dt;
+      if (h.tick <= 0 && playerInside(sim, h)) {
+        h.tick = 0.28;
+        hurtPlayer(sim, h.dmg, h.x, h.z);
+      }
+    }
+  }
+  sim.hazards = sim.hazards.filter((h) => h.delay > 0 || h.life > 0);
+}
+
+function playerInside(sim: Sim, h: Hazard): boolean {
+  const p = sim.player;
+  const dx = p.x - h.x;
+  const dz = p.z - h.z;
+  const d = Math.hypot(dx, dz);
+  const ang = Math.atan2(dz, dx);
+  if (h.kind === 'circle') return d < h.r + p.r * 0.25;
+  if (h.kind === 'ring') {
+    const inBand = d + p.r * 0.15 >= h.inner && d - p.r * 0.15 <= h.r;
+    if (!inBand) return false;
+    if (h.gap > 0 && Math.abs(angleDiff(ang, h.ang)) < h.gap * 0.5) return false;
+    return true;
+  }
+  if (h.kind === 'sector') {
+    if (d > h.r + p.r * 0.2) return false;
+    return Math.abs(angleDiff(ang, h.ang)) <= h.arc * 0.5;
+  }
+  return false;
+}
+
+function stepZones(sim: Sim, dt: number) {
+  for (const z of sim.zones) {
+    z.life -= dt;
+    z.tick -= dt;
+    if (z.tick > 0) continue;
+    z.tick = 0.18;
+    for (const e of sim.enemies) {
+      if (e.dead || e.dying > 0) continue;
+      if (Math.hypot(e.x - z.x, e.z - z.z) < z.r + e.r) {
+        hurtEnemy(sim, e, z.dmg, z.x, z.z, { noChain: true, quiet: true, knock: 0.3 });
+      }
+    }
+  }
+  sim.zones = sim.zones.filter((z) => z.life > 0);
+}
+
+function stepPickups(sim: Sim, dt: number) {
+  const p = sim.player;
+  const magnet = 1.35 + rank(sim, 'magnet') * 1.2;
+  for (const it of sim.pickups) {
+    it.life -= dt;
+    const d = Math.hypot(it.x - p.x, it.z - p.z) || 0.0001;
+    if (d < magnet) {
+      const pull = (1 - d / magnet) * 8;
+      it.x += ((p.x - it.x) / d) * pull * dt;
+      it.z += ((p.z - it.z) / d) * pull * dt;
+    }
+    if (d < p.r + 0.55) {
+      const before = p.hp;
+      p.hp = Math.min(p.maxHp, p.hp + it.amount);
+      const got = Math.round(p.hp - before);
+      if (got > 0) pushFloat(sim, p.x, p.z, `+${got}`, 'heal');
+      sim.events.push({ t: 'pickup', x: p.x, z: p.z });
+      it.life = 0;
+    }
+  }
+  sim.pickups = sim.pickups.filter((it) => it.life > 0);
+}
+
+function separate(sim: Sim) {
+  const list = sim.enemies.filter((e) => !e.dead && e.dying <= 0);
+  const p = sim.player;
+  for (const e of list) {
+    const dx = p.x - e.x;
+    const dz = p.z - e.z;
+    const d = Math.hypot(dx, dz) || 0.0001;
+    const min = p.r + e.r;
+    if (d >= min) continue;
+    const push = min - d;
+    const ux = dx / d;
+    const uz = dz / d;
+    const heavy = e.kind === 'boss' || e.kind === 'warden';
+    const share = heavy ? 0.92 : 0.6;
+    p.x += ux * push * share;
+    p.z += uz * push * share;
+    e.x -= ux * push * (1 - share);
+    e.z -= uz * push * (1 - share);
+  }
+  for (let i = 0; i < list.length; i++) {
+    for (let j = i + 1; j < list.length; j++) {
+      const a = list[i];
+      const b = list[j];
+      const dx = b.x - a.x;
+      const dz = b.z - a.z;
+      const d = Math.hypot(dx, dz) || 0.0001;
+      const min = a.r + b.r + 0.08;
+      if (d >= min) continue;
+      const push = (min - d) * 0.5;
+      const ux = dx / d;
+      const uz = dz / d;
+      a.x -= ux * push;
+      a.z -= uz * push;
+      b.x += ux * push;
+      b.z += uz * push;
+    }
+  }
+}
+
+function clampAll(sim: Sim) {
+  clampActor(sim, sim.player);
+  for (const e of sim.enemies) clampActor(sim, e);
+}
+
+function clampActor(sim: Sim, a: Actor) {
+  const max = Math.max(0.5, sim.arenaR - a.r - 0.15);
+  const d = Math.hypot(a.x, a.z);
+  if (d > max) {
+    a.x = (a.x / d) * max;
+    a.z = (a.z / d) * max;
+  }
+}
+
+function stepSpawner(sim: Sim, dt: number) {
+  if (sim.grace > 0) {
+    sim.grace -= dt;
+    return;
+  }
+  if (sim.ring % 6 === 5) return;
+  if (sim.queue.length === 0) return;
+  const alive = sim.enemies.filter((e) => !e.dead && e.dying <= 0).length;
+  if (alive >= capFor(sim.ring)) return;
+  sim.spawnT -= dt;
+  if (sim.spawnT > 0) return;
+  sim.spawnT = intervalFor(sim.ring);
+  const kind = sim.queue.shift();
+  if (!kind) return;
+  sim.spawnN += 1;
+  const elite = sim.spawnN % 5 === 0 && kind !== 'wisp' && kind !== 'warden';
+  const spot = spawnPoint(sim);
+  spawnEnemy(sim, kind, spot.x, spot.z, elite);
+}
+
+function spawnPoint(sim: Sim): { x: number; z: number } {
+  const p = sim.player;
+  for (let i = 0; i < 8; i++) {
+    const a = rand(sim) * Math.PI * 2;
+    const rad = sim.arenaR - 1.4;
+    const x = Math.cos(a) * rad;
+    const z = Math.sin(a) * rad;
+    if (Math.hypot(x - p.x, z - p.z) > 5.2) return { x, z };
+  }
+  return { x: sim.arenaR - 1.6, z: 0 };
+}
+
+function checkEnd(sim: Sim) {
+  if (sim.grace > 0 || sim.queue.length > 0) return;
+  if (sim.enemies.some((e) => !e.dead)) return;
+  if (sim.ring % 6 === 5 && sim.mode === 'descent') beginCeremony(sim, 'win');
+  else beginCeremony(sim, 'clear');
+}
+
+function beginCeremony(sim: Sim, kind: 'win' | 'clear') {
+  sim.phase = 'ceremony';
+  sim.ceremony = kind;
+  sim.ceremonyT = kind === 'win' ? 1.25 : 0.82;
+  sim.projectiles = [];
+  sim.hazards = [];
+  sim.zones = [];
+  if (kind === 'win') {
+    sim.banner = '星环重明';
+    sim.sub = '坠落停在你的光里。';
+  } else {
+    sim.banner = '此环已定';
+    sim.sub = sim.ringHits === 0 ? '无伤通过。光记下一笔。' : '选择一道要带走的光。';
+    if (sim.ringHits === 0) sim.score += 220;
+  }
+  sim.bannerT = sim.ceremonyT;
+}
+
+function finishCeremony(sim: Sim) {
+  if (sim.ceremony === 'win') {
+    const timeBonus = Math.max(0, Math.round(2600 - sim.time * 2.6));
+    const clean = Math.max(0, 900 - sim.hitsTaken * 70);
+    sim.score += timeBonus + clean + 1200;
+    sim.phase = 'victory';
+    sim.banner = '星环重明';
+    sim.bannerT = 0;
+    return;
+  }
+  sim.phase = 'upgrade';
+  sim.offers = makeOffers(sim);
+}
+
+function makeOffers(sim: Sim): Offer[] {
+  const pool = UPGRADES.filter((u) => rank(sim, u.id) < u.max);
+  for (let i = pool.length - 1; i > 0; i--) {
+    const j = Math.floor(rand(sim) * (i + 1));
+    const tmp = pool[i];
+    pool[i] = pool[j];
+    pool[j] = tmp;
+  }
+  const offers: Offer[] = [];
+  for (const u of pool) {
+    if (offers.length >= 3) break;
+    offers.push({ type: 'upgrade', id: u.id });
+  }
+  while (offers.length < 3) offers.push({ type: 'heal', amount: 26 });
+  if (sim.player.hp < sim.player.maxHp * 0.72 && rand(sim) < 0.62) {
+    offers[2] = { type: 'heal', amount: 28 };
+  }
+  return offers;
+}
+
+export interface HurtOpts {
+  empower?: boolean;
+  breakShield?: boolean;
+  knock?: number;
+  heavy?: boolean;
+  noChain?: boolean;
+  quiet?: boolean;
+  final?: boolean;
+}
+
+export function hurtEnemy(sim: Sim, e: Actor, raw: number, srcX: number, srcZ: number, opts: HurtOpts): boolean {
+  if (e.dead || e.dying > 0) return false;
+  if (blocked(e, srcX, srcZ) && !opts.breakShield) {
+    e.hurt = 0.08;
+    sim.events.push({ t: 'clang', x: e.x, z: e.z });
+    sim.score += 2;
+    return false;
+  }
+  if (opts.breakShield && e.kind === 'aegis') {
+    e.shield = 0;
+    e.shieldBreak = 2.7;
+  }
+  const p = sim.player;
+  let dmg = raw;
+  if (!opts.final) {
+    dmg *= damageMul(sim);
+    if (opts.empower && p.empowerT > 0) {
+      dmg *= 1.8;
+      p.empowerT = 0;
+    }
+    const cr = rank(sim, 'crit') * 0.1;
+    let crit = false;
+    if (cr > 0 && rand(sim) < cr) {
+      crit = true;
+      dmg *= 1.8;
+    }
+    const ex = rank(sim, 'execute');
+    if (ex > 0 && e.hp / e.maxHp < 0.35) dmg *= 1 + 0.45 * ex;
+    dmg = Math.max(1, Math.round(dmg));
+    applyEnemyDamage(sim, e, dmg, srcX, srcZ, opts, crit);
+    return true;
+  }
+  dmg = Math.max(1, Math.round(dmg));
+  applyEnemyDamage(sim, e, dmg, srcX, srcZ, opts, false);
+  return true;
+}
+
+function applyEnemyDamage(sim: Sim, e: Actor, dmg: number, srcX: number, srcZ: number, opts: HurtOpts, crit: boolean) {
+  e.hp -= dmg;
+  e.hurt = 0.12;
+  sim.dealt += dmg;
+  const dx = e.x - srcX;
+  const dz = e.z - srcZ;
+  const len = Math.hypot(dx, dz) || 1;
+  let knock = opts.knock ?? 2.2;
+  if (e.kind === 'boss') knock *= 0.12;
+  else if (e.kind === 'warden') knock *= 0.35;
+  e.vx += (dx / len) * knock;
+  e.vz += (dz / len) * knock;
+  if (opts.heavy && e.kind !== 'boss') e.stun = Math.max(e.stun, 0.1);
+  if (!opts.quiet) {
+    sim.combo += 1;
+    sim.comboT = 2.35;
+    sim.maxCombo = Math.max(sim.maxCombo, sim.combo);
+    sim.score += crit ? 14 : 5;
+    sim.hitstop = Math.max(sim.hitstop, opts.heavy ? 0.055 : 0.03);
+    sim.shake = Math.min(1, sim.shake + (opts.heavy ? 0.32 : 0.14));
+    pushFloat(sim, e.x, e.z + 0.2, `${dmg}`, crit ? 'crit' : 'dmg');
+    const leach = rank(sim, 'leech');
+    if (leach > 0) {
+      const heal = Math.min(8, dmg * (0.045 + 0.03 * leach));
+      sim.player.hp = Math.min(sim.player.maxHp, sim.player.hp + heal);
+    }
+  } else {
+    sim.score += 1;
+  }
+  sim.events.push({
+    t: 'hit',
+    x: e.x,
+    z: e.z,
+    crit,
+    heavy: !!opts.heavy,
+    target: 'enemy',
+    quiet: opts.quiet,
+  });
+  if (e.hp <= 0) killEnemy(sim, e);
+  else if (!opts.noChain && !opts.quiet) tryChain(sim, e, dmg);
+}
+
+function tryChain(sim: Sim, src: Actor, amount: number) {
+  const rnk = rank(sim, 'chain');
+  if (!rnk) return;
+  let best: Actor | null = null;
+  let bestD = 4.1 + rnk * 0.4;
+  for (const e of sim.enemies) {
+    if (e === src || e.dead || e.dying > 0) continue;
+    const d = Math.hypot(e.x - src.x, e.z - src.z);
+    if (d < bestD) {
+      bestD = d;
+      best = e;
+    }
+  }
+  if (!best) return;
+  hurtEnemy(sim, best, Math.max(1, Math.round(amount * (0.4 + 0.08 * rnk))), src.x, src.z, {
+    final: true,
+    noChain: true,
+    quiet: true,
+    knock: 1.1,
+  });
+  sim.events.push({ t: 'link', x: src.x, z: src.z, x2: best.x, z2: best.z });
+}
+
+function killEnemy(sim: Sim, e: Actor) {
+  e.hp = 0;
+  e.dying = e.kind === 'boss' ? 0.9 : 0.32;
+  sim.kills += 1;
+  const bonus = Math.round((e.kind === 'boss' ? 900 : 42) * threat(sim) * (e.elite ? 1.8 : 1));
+  sim.score += bonus;
+  sim.events.push({ t: 'kill', x: e.x, z: e.z, kind: e.kind });
+  if (e.kind === 'boss') {
+    for (const other of sim.enemies) {
+      if (other !== e && !other.dead && other.dying <= 0) {
+        other.hp = 0;
+        other.dying = 0.28;
+      }
+    }
+    sim.queue = [];
+    sim.hazards = [];
+    sim.projectiles = [];
+    sim.events.push({ t: 'boom', x: e.x, z: e.z, r: 6, color: 'gold' });
+  }
+  const drop = e.elite || e.kind === 'warden' || e.kind === 'boss' || rand(sim) < 0.16;
+  if (drop) {
+    sim.pickups.push({
+      id: sim.nextId++,
+      x: e.x,
+      z: e.z,
+      amount: e.kind === 'boss' ? 36 : e.kind === 'warden' ? 24 : 18,
+      life: 16,
+    });
+  }
+}
+
+export function hurtPlayer(sim: Sim, amount: number, srcX: number, srcZ: number) {
+  if (sim.phase !== 'combat') return;
+  const p = sim.player;
+  if (p.hp <= 0) return;
+  if (p.dashT > 0) {
+    if (!p.perfectUsed) {
+      p.perfectUsed = true;
+      sim.perfects += 1;
+      sim.slowT = Math.max(sim.slowT, 0.32);
+      sim.hitstop = Math.max(sim.hitstop, 0.055);
+      sim.shake = Math.min(1, sim.shake + 0.28);
+      sim.score += 40;
+      const flow = rank(sim, 'flow');
+      if (flow >= 1) {
+        p.empowerT = Math.max(p.empowerT, 2.4);
+        p.dashCd = Math.max(0, p.dashCd - p.dashMax * 0.45);
+        if (flow >= 2) p.hp = Math.min(p.maxHp, p.hp + 8);
+      }
+      pushFloat(sim, p.x, p.z, '完美', 'info');
+      sim.events.push({ t: 'perfect', x: p.x, z: p.z });
+    }
+    return;
+  }
+  if (p.invuln > 0) return;
+  let dmg = amount;
+  if (rank(sim, 'glass')) dmg *= 1.18;
+  dmg *= 1 - 0.08 * rank(sim, 'guard');
+  dmg = Math.max(1, Math.round(dmg));
+  p.hp -= dmg;
+  p.invuln = 0.46;
+  p.hurt = 0.16;
+  sim.hitsTaken += 1;
+  sim.ringHits += 1;
+  sim.combo = 0;
+  sim.comboT = 0;
+  sim.hitstop = Math.max(sim.hitstop, 0.05);
+  sim.shake = Math.min(1, sim.shake + 0.55);
+  pushFloat(sim, p.x, p.z, `-${dmg}`, 'dmg');
+  sim.events.push({ t: 'hit', x: p.x, z: p.z, crit: false, heavy: false, target: 'player' });
+  sim.events.push({ t: 'hurt' });
+  const dx = p.x - srcX;
+  const dz = p.z - srcZ;
+  const len = Math.hypot(dx, dz) || 1;
+  p.vx += (dx / len) * 4.2;
+  p.vz += (dz / len) * 4.2;
+  if (p.hp <= 0) {
+    p.hp = 0;
+    sim.phase = 'defeat';
+    sim.events.push({ t: 'boom', x: p.x, z: p.z, r: 2.2, color: 'ember' });
+  }
+}
+
+function blocked(e: Actor, srcX: number, srcZ: number): boolean {
+  if (e.kind !== 'aegis' || e.shield <= 0) return false;
+  const ang = Math.atan2(srcZ - e.z, srcX - e.x);
+  return Math.abs(angleDiff(ang, e.facing)) < 1.15;
+}
+
+function cutProjectiles(sim: Sim, range: number, arc: number) {
+  const p = sim.player;
+  sim.projectiles = sim.projectiles.filter((pr) => {
+    if (pr.friendly) return true;
+    if (!inSector(pr.x, pr.z, p.x, p.z, p.facing, range, arc)) return true;
+    sim.score += 10;
+    sim.events.push({ t: 'clang', x: pr.x, z: pr.z });
+    return false;
+  });
+}
+
+function cutRadius(sim: Sim, radius: number) {
+  const p = sim.player;
+  sim.projectiles = sim.projectiles.filter((pr) => {
+    if (pr.friendly) return true;
+    if (Math.hypot(pr.x - p.x, pr.z - p.z) > radius) return true;
+    sim.score += 10;
+    sim.events.push({ t: 'clang', x: pr.x, z: pr.z });
+    return false;
+  });
+}
+
+function addProj(sim: Sim, part: Omit<Proj, 'id' | 'hit'>): Proj {
+  const pr: Proj = { ...part, id: sim.nextId++, hit: [] };
+  sim.projectiles.push(pr);
+  if (sim.projectiles.length > 48) sim.projectiles.shift();
+  return pr;
+}
+
+function addHazard(sim: Sim, part: Partial<Hazard> & Pick<Hazard, 'kind' | 'x' | 'z'>): Hazard {
+  const life = part.life ?? 0.2;
+  const h: Hazard = {
+    id: sim.nextId++,
+    kind: part.kind,
+    x: part.x,
+    z: part.z,
+    ang: part.ang ?? 0,
+    r: part.r ?? 1,
+    inner: part.inner ?? 0,
+    arc: part.arc ?? 1,
+    gap: part.gap ?? 0,
+    life,
+    max: part.max ?? life,
+    delay: part.delay ?? 0,
+    armed: false,
+    dmg: part.dmg ?? 0,
+    mode: part.mode ?? 'warn',
+    follow: part.follow ?? 0,
+    spin: part.spin ?? 0,
+    expand: part.expand ?? 0,
+    orbit: part.orbit ?? 0,
+    orbitAng: part.orbitAng ?? 0,
+    color: part.color ?? 'ember',
+    resolved: false,
+    tick: 0,
+  };
+  sim.hazards.push(h);
+  if (sim.hazards.length > 24) sim.hazards.shift();
+  return h;
+}

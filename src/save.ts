@@ -2,6 +2,8 @@ import type { Sim } from './sim.ts';
 
 const KEY = 'lumenfall.v1';
 
+export type ShakeLevel = 'off' | 'soft' | 'full';
+
 export interface Save {
   bestDescent: number;
   bestAbyss: number;
@@ -9,10 +11,11 @@ export interface Save {
   wins: number;
   bestCombo: number;
   sound: boolean;
+  shake: ShakeLevel;
 }
 
 export function emptySave(): Save {
-  return { bestDescent: 0, bestAbyss: 0, runs: 0, wins: 0, bestCombo: 0, sound: true };
+  return { bestDescent: 0, bestAbyss: 0, runs: 0, wins: 0, bestCombo: 0, sound: true, shake: 'soft' };
 }
 
 export function loadSave(): Save {
@@ -20,7 +23,8 @@ export function loadSave(): Save {
     const raw = localStorage.getItem(KEY);
     if (!raw) return emptySave();
     const parsed = JSON.parse(raw) as Partial<Save>;
-    return { ...emptySave(), ...parsed, sound: parsed.sound !== false };
+    const shake = parsed.shake === 'off' || parsed.shake === 'full' ? parsed.shake : 'soft';
+    return { ...emptySave(), ...parsed, sound: parsed.sound !== false, shake };
   } catch {
     return emptySave();
   }

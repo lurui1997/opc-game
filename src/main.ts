@@ -52,7 +52,9 @@ const ui = new GameUI(root, {
     ui.show('title');
   },
   sound: () => toggleSound(),
+  shake: () => toggleShake(),
 });
+view?.setShake(save.shake);
 input.bindTouch(root);
 
 if (!view) ui.show('fail');
@@ -130,6 +132,14 @@ function choose(index: number) {
 function settle() {
   if (!sim) return;
   save = recordRun(save, sim);
+}
+
+function toggleShake() {
+  const next = save.shake === 'off' ? 'soft' : save.shake === 'soft' ? 'full' : 'off';
+  save = { ...save, shake: next };
+  writeSave(save);
+  view?.setShake(next);
+  audio.ui();
 }
 
 function toggleSound() {

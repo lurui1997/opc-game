@@ -85,6 +85,15 @@ export const RINGS: { name: string; line: string }[] = [
   { name: '蚀核', line: '守望者。站进光环的缺口，或在光带碰到你时冲刺。' },
 ];
 
+export const RING_MOODS: { sky: string; ui: string }[] = [
+  { sky: '#7ec8d4', ui: '#8ee7f2' },
+  { sky: '#f0a0c4', ui: '#f3b4d2' },
+  { sky: '#e7b15a', ui: '#e7c78a' },
+  { sky: '#c9a6ff', ui: '#d2c0ff' },
+  { sky: '#ff7a55', ui: '#ff8d68' },
+  { sky: '#ffd0aa', ui: '#ffd7a1' },
+];
+
 export const CONTROLS: [string, string, string][] = [
   ['移动', 'W A S D 或方向键', '左侧摇杆'],
   ['瞄准', '鼠标指向地面', '右侧摇杆'],

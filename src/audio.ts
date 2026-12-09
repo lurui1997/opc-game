@@ -73,25 +73,43 @@ export class AudioBus {
     if (this.muted || !this.ctx) return;
     if (ev.t === 'hit') {
       if (ev.quiet) return;
-      if (ev.target === 'player') this.tone(96, 0.18, 'sawtooth', 0.08, -60);
-      else {
-        if (this.ctx.currentTime - this.lastHit < 0.04) return;
+      if (ev.target === 'player') {
+        this.tone(96, 0.16, 'sawtooth', 0.07, -70);
+        this.tone(48, 0.2, 'sine', 0.08, -20);
+      } else {
+        if (this.ctx.currentTime - this.lastHit < 0.035) return;
         this.lastHit = this.ctx.currentTime;
-        this.tone(ev.crit ? 720 : 280 + Math.random() * 180, 0.07, 'square', ev.crit ? 0.06 : 0.04, ev.crit ? 200 : 40);
-        this.hiss(0.04, ev.crit ? 0.05 : 0.03);
+        this.tone(ev.heavy ? 86 : 132, ev.heavy ? 0.09 : 0.05, 'sine', ev.heavy ? 0.1 : 0.055, -48);
+        this.tone(ev.crit ? 860 : 300 + Math.random() * 160, ev.heavy ? 0.08 : 0.045, 'square', ev.crit ? 0.05 : 0.032, ev.crit ? 260 : 70);
+        this.hiss(ev.heavy ? 0.09 : 0.04, ev.heavy ? 0.07 : 0.04);
       }
-    } else if (ev.t === 'hurt') this.tone(70, 0.22, 'triangle', 0.09, -40);
-    else if (ev.t === 'dash') this.hiss(0.12, 0.05);
+    } else if (ev.t === 'hurt') {
+      this.tone(64, 0.22, 'triangle', 0.08, -36);
+      this.hiss(0.1, 0.04);
+    } else if (ev.t === 'dash') this.hiss(0.12, 0.05);
     else if (ev.t === 'perfect') {
-      this.tone(880, 0.12, 'sine', 0.05, 220);
-      this.tone(1320, 0.16, 'sine', 0.03, 0);
+      this.tone(880, 0.1, 'sine', 0.045, 240);
+      this.tone(1320, 0.14, 'sine', 0.03, 80);
+      this.tone(1760, 0.16, 'sine', 0.018, 0);
     } else if (ev.t === 'shoot') this.tone(ev.friendly ? 640 : 210, 0.06, 'sine', 0.03, ev.friendly ? 80 : -30);
-    else if (ev.t === 'clang') this.tone(540, 0.05, 'square', 0.035, 120);
-    else if (ev.t === 'boom' || ev.t === 'kill') this.tone(ev.t === 'kill' ? 180 : 120, 0.2, 'sine', 0.05, -70);
-    else if (ev.t === 'pickup') {
+    else if (ev.t === 'clang') {
+      this.tone(180, 0.05, 'sine', 0.05, -40);
+      this.tone(620, 0.05, 'square', 0.03, 160);
+    } else if (ev.t === 'kill') {
+      const boss = ev.kind === 'boss';
+      this.tone(boss ? 70 : 110, boss ? 0.32 : 0.18, 'sine', boss ? 0.11 : 0.07, -40);
+      this.tone(boss ? 420 : 340, 0.16, 'triangle', 0.045, 220);
+      this.hiss(boss ? 0.22 : 0.12, boss ? 0.08 : 0.05);
+    } else if (ev.t === 'boom') {
+      this.tone(96, 0.22, 'sine', 0.07, -50);
+      this.hiss(0.14, 0.05);
+    } else if (ev.t === 'pickup') {
       this.tone(660, 0.08, 'sine', 0.04, 0);
       this.tone(990, 0.1, 'sine', 0.03, 0);
-    } else if (ev.t === 'cast') this.tone(520, 0.1, 'triangle', 0.04, 180);
+    } else if (ev.t === 'cast') {
+      this.tone(220, 0.12, 'sine', 0.04, 40);
+      this.tone(560, 0.14, 'triangle', 0.035, 240);
+    }
   }
 
   ui() {

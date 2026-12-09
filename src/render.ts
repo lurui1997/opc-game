@@ -3,7 +3,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
-import type { AspectId } from './content.ts';
+import { RING_MOODS, type AspectId } from './content.ts';
 import type { Actor, EnemyKind, FX, Sim, Tint } from './sim.ts';
 
 const CRYSTAL_VERT = `
@@ -26,18 +26,28 @@ uniform vec3 uEdge;
 uniform float uHurt;
 uniform float uEmpower;
 uniform float uAlpha;
+uniform vec3 uFog;
 void main() {
   vec3 N = normalize(vN);
   vec3 V = normalize(cameraPosition - vW);
-  float fres = pow(1.0 - max(dot(N, V), 0.0), 1.7);
+  float fres = pow(1.0 - max(dot(N, V), 0.0), 1.35);
   float wrap = dot(N, normalize(vec3(-0.35, 0.86, 0.28))) * 0.5 + 0.5;
-  float top = clamp(N.y * 0.65 + 0.35, 0.0, 1.0);
-  vec3 edge = uEdge * 1.55;
-  vec3 col = mix(uCore, edge, fres * 0.75 + top * 0.28);
-  col *= 0.42 + wrap * 0.7;
-  col += edge * fres * 0.22;
+  float top = clamp(N.y * 0.7 + 0.3, 0.0, 1.0);
+  vec3 edge = uEdge * (0.78 + fres * 0.5);
+  vec3 iri = 0.65 + 0.35 * vec3(
+    sin(fres * 5.2),
+    sin(fres * 5.2 + 2.1),
+    sin(fres * 5.2 + 4.2)
+  );
+  vec3 col = mix(uCore * 1.2, edge, fres * 0.7 + top * 0.22);
+  col = mix(col, col * iri + edge * 0.15, fres * 0.4);
+  col *= 0.62 + wrap * 0.5;
+  col += edge * fres * 0.16;
+  col += uEdge * top * 0.1;
   col += edge * uEmpower * 0.35;
-  col = mix(col, vec3(1.0), clamp(uHurt, 0.0, 1.0));
+  col = mix(col, vec3(1.2), clamp(uHurt, 0.0, 1.0) * 0.8);
+  float dist = length(cameraPosition - vW);
+  col = mix(col, uFog, smoothstep(24.0, 52.0, dist));
   gl_FragColor = vec4(col, uAlpha);
 }
 `;
@@ -56,21 +66,20 @@ precision highp float;
 varying vec3 vPos;
 uniform float uTime;
 uniform float uRadius;
+uniform vec3 uTint;
 void main() {
   float r = length(vPos.xz);
-  float fade = smoothstep(uRadius + 1.1, uRadius - 0.35, r);
-  vec3 col = vec3(0.015, 0.012, 0.028);
-  float rings = abs(fract(r * 0.22 - uTime * 0.012) - 0.5);
-  float line = smoothstep(0.04, 0.0, rings);
-  col += vec3(0.78, 0.6, 0.32) * line * 0.2 * fade;
-  float spokes = abs(fract(atan(vPos.z, vPos.x) * 1.90986) - 0.5);
-  col += vec3(0.62, 0.46, 0.22) * smoothstep(0.485, 0.5, spokes) * 0.045 * fade * smoothstep(2.4, 5.5, r);
-  float hex = sin(vPos.x * 0.72) * sin(vPos.z * 0.72 + uTime * 0.08);
-  col += vec3(0.25, 0.5, 0.55) * smoothstep(0.94, 1.0, hex) * 0.035 * fade;
-  float rim = smoothstep(uRadius - 0.7, uRadius - 0.12, r) * smoothstep(uRadius + 0.25, uRadius - 0.02, r);
-  col += vec3(0.95, 0.74, 0.4) * rim * 0.85;
-  float n = fract(sin(dot(floor(vPos.xz * 14.0), vec2(127.1, 311.7))) * 43758.5);
-  col += (n - 0.5) * 0.004;
+  float fade = smoothstep(uRadius + 1.15, uRadius - 0.4, r);
+  vec3 col = vec3(0.018, 0.016, 0.04);
+  float rings = abs(fract(r * 0.19 - uTime * 0.012) - 0.5);
+  float line = smoothstep(0.03, 0.0, rings);
+  col += uTint * line * 0.34 * fade;
+  float spokes = abs(fract(atan(vPos.z, vPos.x) * 2.228) - 0.5);
+  col += uTint * smoothstep(0.49, 0.5, spokes) * 0.07 * fade * smoothstep(2.8, 6.2, r);
+  float pool = smoothstep(5.2, 0.35, r);
+  col += uTint * pool * 0.09;
+  float rim = smoothstep(uRadius - 0.9, uRadius - 0.16, r) * smoothstep(uRadius + 0.22, uRadius - 0.04, r);
+  col += mix(uTint, vec3(1.0, 0.9, 0.62), 0.4) * rim * 0.95;
   gl_FragColor = vec4(col, fade);
 }
 `;
@@ -87,17 +96,24 @@ const SKY_FRAG = `
 precision highp float;
 varying vec3 vDir;
 uniform float uTime;
+uniform vec3 uTint;
+uniform vec2 uCam;
 void main() {
   vec3 dir = normalize(vDir);
+  vec3 sd = normalize(dir + vec3(uCam.x, 0.0, uCam.y) * 0.015);
   float h = clamp(dir.y * 0.5 + 0.5, 0.0, 1.0);
-  vec3 col = mix(vec3(0.10, 0.04, 0.06), vec3(0.028, 0.022, 0.05), smoothstep(0.0, 0.4, h));
-  col = mix(col, vec3(0.01, 0.008, 0.022), smoothstep(0.48, 1.0, h));
-  float stars = step(0.9972, fract(sin(dot(floor(dir * 120.0), vec3(127.1, 311.7, 74.7))) * 43758.5));
-  col += stars * smoothstep(0.2, 0.6, h) * vec3(0.75, 0.8, 0.86);
-  float band = sin(dir.x * 5.0 + dir.z * 3.2 + uTime * 0.12) * sin(dir.y * 3.4 + uTime * 0.07);
-  col += smoothstep(0.35, 0.9, band) * vec3(0.16, 0.42, 0.48) * 0.22 * smoothstep(0.05, 0.4, dir.y);
-  float band2 = sin(dir.x * 2.2 - dir.z * 4.6 - uTime * 0.08);
-  col += smoothstep(0.55, 0.95, band2) * vec3(0.42, 0.24, 0.16) * 0.1 * smoothstep(0.08, 0.5, dir.y);
+  vec3 col = mix(vec3(0.04, 0.018, 0.038), vec3(0.008, 0.007, 0.02), smoothstep(0.0, 0.55, h));
+  float n1 = sin(dir.x * 2.2 + dir.z * 1.6 + uTime * 0.05);
+  float n2 = sin(dir.y * 3.2 - dir.x * 1.8 + uTime * 0.035);
+  float n3 = sin((dir.x - dir.z) * 4.8 + dir.y + uTime * 0.06);
+  float neb = smoothstep(0.25, 0.95, n1 * 0.55 + n2 * 0.45);
+  col += uTint * neb * 0.48 * smoothstep(0.0, 0.55, dir.y);
+  col += vec3(uTint.b, uTint.g, uTint.r) * smoothstep(0.35, 0.92, n3 * n2) * 0.26 * smoothstep(0.02, 0.42, dir.y);
+  float band = smoothstep(0.12, -0.08, dir.y) * smoothstep(-0.38, 0.02, dir.y);
+  col += uTint * band * 0.28;
+  float stars = step(0.987, fract(sin(dot(floor(sd * 80.0), vec3(127.1, 311.7, 74.7))) * 43758.5));
+  float stars2 = step(0.995, fract(sin(dot(floor(sd * 190.0 + 3.0), vec3(269.5, 183.3, 41.1))) * 24634.6));
+  col += (stars * 0.7 + stars2) * smoothstep(0.02, 0.35, h) * vec3(0.92, 0.94, 1.0);
   gl_FragColor = vec4(col, 1.0);
 }
 `;
@@ -147,7 +163,7 @@ varying vec3 vColor;
 void main() {
   vColor = aColor;
   vec4 mv = modelViewMatrix * vec4(position, 1.0);
-  gl_PointSize = aSize * (190.0 / max(1.0, -mv.z));
+  gl_PointSize = clamp(aSize * (150.0 / max(6.0, -mv.z)), 1.0, 42.0);
   gl_Position = projectionMatrix * mv;
 }
 `;
@@ -162,6 +178,27 @@ void main() {
   gl_FragColor = vec4(vColor, a);
 }
 `;
+
+const SLASH_FRAG = `
+precision highp float;
+varying vec2 vC;
+uniform vec3 uColor;
+uniform float uArc;
+uniform float uAlpha;
+void main() {
+  float d = length(vC);
+  float ang = atan(vC.y, vC.x);
+  float halfArc = max(0.2, uArc * 0.5);
+  float wedge = smoothstep(halfArc, halfArc - 0.18, abs(ang));
+  float band = smoothstep(0.42, 0.62, d) * smoothstep(1.0, 0.72, d);
+  float core = smoothstep(0.08, 0.0, abs(d - 0.78));
+  float a = (band * 0.55 + core) * wedge * uAlpha;
+  if (a < 0.03) discard;
+  gl_FragColor = vec4(uColor * 1.35, a);
+}
+`;
+
+const fogColor = new THREE.Color('#14101c');
 
 const TINTS: Record<Tint, string> = {
   gold: '#ffd7a1',
@@ -202,6 +239,7 @@ interface EnemyView {
   bars: THREE.Group;
   shield?: THREE.Object3D;
   eclipse?: THREE.Object3D;
+  coreMat: THREE.Material;
 }
 
 function flatGeometry(source: THREE.BufferGeometry): THREE.BufferGeometry {
@@ -221,6 +259,7 @@ function crystalMaterial(core: string, edge: string, alpha = 1): THREE.ShaderMat
       uHurt: { value: 0 },
       uEmpower: { value: 0 },
       uAlpha: { value: alpha },
+      uFog: { value: fogColor },
     },
     vertexShader: CRYSTAL_VERT,
     fragmentShader: CRYSTAL_FRAG,
@@ -252,7 +291,13 @@ export class GameView {
   private readonly zonePool: THREE.Mesh[] = [];
   private readonly discPool: { pivot: THREE.Group; plane: THREE.Mesh; mat: THREE.ShaderMaterial }[] = [];
   private readonly linePool: { pivot: THREE.Group; plane: THREE.Mesh; mat: THREE.MeshBasicMaterial }[] = [];
-  private readonly waves: { mesh: THREE.Mesh; life: number; max: number }[] = [];
+  private readonly waves: { mesh: THREE.Mesh; life: number; max: number; power: number }[] = [];
+  private readonly slashes: { mesh: THREE.Mesh; life: number; max: number }[] = [];
+  private readonly shards: THREE.Mesh[] = [];
+  private readonly moodTint = new THREE.Color('#e4c48a');
+  private readonly moodTarget = new THREE.Color('#e4c48a');
+  private shakeGain = 0.42;
+  private accent = '';
   private readonly sparks: Spark[] = [];
   private readonly pointGeo: THREE.BufferGeometry;
   private readonly pointPos: Float32Array;
@@ -306,16 +351,21 @@ export class GameView {
     this.skyMat = new THREE.ShaderMaterial({
       side: THREE.BackSide,
       depthWrite: false,
-      uniforms: { uTime: { value: 0 } },
+      uniforms: {
+        uTime: { value: 0 },
+        uTint: { value: this.moodTint },
+        uCam: { value: new THREE.Vector2() },
+      },
       vertexShader: SKY_VERT,
       fragmentShader: SKY_FRAG,
     });
     this.scene.add(new THREE.Mesh(new THREE.SphereGeometry(90, 32, 24), this.skyMat));
+    this.scene.add(this.makeStars(420));
 
     this.floorMat = new THREE.ShaderMaterial({
       transparent: true,
       depthWrite: false,
-      uniforms: { uTime: { value: 0 }, uRadius: { value: 13.6 } },
+      uniforms: { uTime: { value: 0 }, uRadius: { value: 13.6 }, uTint: { value: this.moodTint } },
       vertexShader: FLOOR_VERT,
       fragmentShader: FLOOR_FRAG,
     });
@@ -352,6 +402,16 @@ export class GameView {
       this.deco.add(mesh);
     }
     this.scene.add(this.deco);
+    const far = new THREE.Group();
+    for (let i = 0; i < 10; i++) {
+      const mesh = new THREE.Mesh(i % 2 ? this.geo.tetra : this.geo.oct, crystalMaterial('#0c1218', i % 2 ? '#9ad7e8' : '#f0d7a8'));
+      const a = (i / 10) * Math.PI * 2 + 0.3;
+      const rad = 16.5 + (i % 3) * 1.4;
+      mesh.position.set(Math.cos(a) * rad, 2.4 + (i % 4) * 0.7, Math.sin(a) * rad);
+      mesh.scale.setScalar(0.45 + (i % 3) * 0.2);
+      far.add(mesh);
+    }
+    this.scene.add(far);
 
     this.playerMat = crystalMaterial('#24180c', '#ffe0ad');
     this.player = new THREE.Group();
@@ -375,7 +435,18 @@ export class GameView {
     this.staff = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.9, 0.08), crystalMaterial('#1a1028', '#d8c6ff'));
     this.staff.position.set(0.42, 0.2, 0);
     this.staff.visible = false;
-    this.player.add(body, core, halo, glow, this.sword, this.staff);
+    const lamp = new THREE.Mesh(
+      this.geo.oct,
+      new THREE.MeshBasicMaterial({ color: 0xfff3d2, transparent: true, opacity: 0.4, blending: THREE.AdditiveBlending, depthWrite: false }),
+    );
+    lamp.scale.setScalar(0.24);
+    for (let i = 0; i < 3; i++) {
+      const shard = new THREE.Mesh(this.geo.tetra, crystalMaterial('#1a140c', '#ffe7bf'));
+      shard.scale.setScalar(0.22 + i * 0.04);
+      this.player.add(shard);
+      this.shards.push(shard);
+    }
+    this.player.add(body, core, halo, glow, lamp, this.sword, this.staff);
     this.scene.add(this.player);
 
     this.charge = new THREE.Mesh(
@@ -423,12 +494,31 @@ export class GameView {
       mesh.rotation.x = Math.PI / 2;
       mesh.visible = false;
       this.scene.add(mesh);
-      this.waves.push({ mesh, life: 0, max: 1 });
+      this.waves.push({ mesh, life: 0, max: 1, power: 1 });
+    }
+    for (let i = 0; i < 8; i++) {
+      const mat = new THREE.ShaderMaterial({
+        transparent: true,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        uniforms: {
+          uColor: { value: new THREE.Color('#ffe1a8') },
+          uArc: { value: 1.2 },
+          uAlpha: { value: 0 },
+        },
+        vertexShader: HAZARD_VERT,
+        fragmentShader: SLASH_FRAG,
+      });
+      const mesh = new THREE.Mesh(this.geo.plane, mat);
+      mesh.rotation.x = -Math.PI / 2;
+      mesh.visible = false;
+      this.scene.add(mesh);
+      this.slashes.push({ mesh, life: 0, max: 0.16 });
     }
 
     this.composer = new EffectComposer(this.renderer);
     this.composer.addPass(new RenderPass(this.scene, this.camera));
-    this.bloom = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.4, 0.22, 1.05);
+    this.bloom = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.32, 0.22, 1.12);
     this.composer.addPass(this.bloom);
     this.composer.addPass(new OutputPass());
     if (coarse) {
@@ -461,6 +551,20 @@ export class GameView {
     this.staff.visible = aspect === 'pulse';
   }
 
+  setShake(level: 'off' | 'soft' | 'full') {
+    this.shakeGain = level === 'off' ? 0 : level === 'full' ? 0.88 : 0.4;
+  }
+
+  private applyMood(ring: number | null) {
+    const mood = ring == null ? null : RING_MOODS[((ring % 6) + 6) % 6];
+    this.moodTarget.set(mood?.sky ?? '#e4c48a');
+    const ui = mood?.ui ?? '#e4c48a';
+    if (ui !== this.accent) {
+      this.accent = ui;
+      document.documentElement.style.setProperty('--accent', ui);
+    }
+  }
+
   groundPoint(clientX: number, clientY: number): { x: number; z: number } | null {
     const rect = this.canvas.getBoundingClientRect();
     this.ndc.x = ((clientX - rect.left) / rect.width) * 2 - 1;
@@ -484,21 +588,30 @@ export class GameView {
 
   burst(ev: FX) {
     if (ev.t === 'hit' && ev.target === 'enemy') {
-      this.spray(ev.x, 0.7, ev.z, ev.quiet ? 3 : ev.crit ? 16 : 10, ev.heavy ? 4.5 : 2.6, ev.crit ? '#fff6d8' : '#ffd7a1', 0.45);
+      const hex = ev.crit ? '#fff6d8' : ev.heavy ? '#ffe0a8' : '#ffd7a1';
+      this.spray(ev.x, 0.7, ev.z, ev.quiet ? 3 : ev.crit ? 24 : ev.heavy ? 18 : 12, ev.heavy ? 5.2 : 3.1, hex, 0.42);
+      if (!ev.quiet && (ev.heavy || ev.crit)) this.shock(ev.x, ev.z, hex, ev.heavy ? 1.35 : 1);
     } else if (ev.t === 'hit' && ev.target === 'player') {
-      this.spray(ev.x, 0.7, ev.z, 12, 3.2, '#ff5a42', 0.4);
+      this.spray(ev.x, 0.7, ev.z, 16, 3.6, '#ff5a42', 0.4);
+      this.shock(ev.x, ev.z, '#ff6a4a', 0.7);
     } else if (ev.t === 'kill') {
-      this.spray(ev.x, 0.8, ev.z, ev.kind === 'boss' ? 40 : 18, 4.2, ev.kind === 'boss' ? '#ffe1b0' : '#ff7a55', 0.7);
-      this.shock(ev.x, ev.z, ev.kind === 'boss' ? '#ffe1b0' : '#ff7a55');
+      const hex = ev.kind === 'boss' ? '#ffe1b0' : '#ff7a55';
+      this.spray(ev.x, 0.8, ev.z, ev.kind === 'boss' ? 48 : 26, 5.4, hex, 0.75);
+      this.shock(ev.x, ev.z, hex, ev.kind === 'boss' ? 1.8 : 1.15);
     } else if (ev.t === 'dash') {
       this.spray(ev.x, 0.4, ev.z, 8, 1.4, '#9af4ff', 0.28);
     } else if (ev.t === 'boom') {
       this.spray(ev.x, 0.5, ev.z, 14, ev.r * 0.8, TINTS[ev.color], 0.4);
-      this.shock(ev.x, ev.z, TINTS[ev.color]);
+      this.shock(ev.x, ev.z, TINTS[ev.color], 1.2);
     } else if (ev.t === 'perfect') {
-      this.spray(ev.x, 0.8, ev.z, 14, 3.4, '#fff4d2', 0.5);
+      this.spray(ev.x, 0.8, ev.z, 20, 3.8, '#fff4d2', 0.55);
+      this.shock(ev.x, ev.z, '#fff6d2', 0.85);
     } else if (ev.t === 'clang') {
-      this.spray(ev.x, 0.6, ev.z, 6, 2.2, '#fff1c4', 0.25);
+      this.spray(ev.x, 0.6, ev.z, 8, 2.4, '#fff1c4', 0.25);
+      this.shock(ev.x, ev.z, '#fff1c4', 0.45);
+    } else if (ev.t === 'swing') {
+      this.spawnSlash(ev.x, ev.z, ev.ang, ev.r, ev.arc, TINTS[ev.color]);
+      this.spark(ev.x + Math.cos(ev.ang) * ev.r * 0.6, 0.55, ev.z + Math.sin(ev.ang) * ev.r * 0.6, 0, 0.3, 0, 0.18, 12, TINTS[ev.color]);
     } else if (ev.t === 'link') {
       for (let i = 0; i <= 4; i++) {
         const k = i / 4;
@@ -509,8 +622,6 @@ export class GameView {
           0, 0.4, 0, 0.22, 7, '#d8fff8',
         );
       }
-    } else if (ev.t === 'swing') {
-      this.spark(ev.x + Math.cos(ev.ang) * ev.r * 0.6, 0.55, ev.z + Math.sin(ev.ang) * ev.r * 0.6, 0, 0.3, 0, 0.18, 12, TINTS[ev.color]);
     }
   }
 
@@ -531,6 +642,14 @@ export class GameView {
   }
 
   update(sim: Sim | null, dt: number, elapsed: number) {
+    this.applyMood(sim ? sim.ring : null);
+    this.moodTint.lerp(this.moodTarget, 1 - Math.exp(-2.2 * dt));
+    fogColor.setRGB(this.moodTint.r * 0.22 + 0.03, this.moodTint.g * 0.16 + 0.02, this.moodTint.b * 0.24 + 0.05);
+    (this.edge.material as THREE.MeshBasicMaterial).color.copy(this.moodTint);
+    (this.skyMat.uniforms.uCam.value as THREE.Vector2).set(this.focus.x, this.focus.z);
+    for (const tint of this.bloom.bloomTintColors) {
+      tint.set(0.72 + this.moodTint.r * 0.28, 0.72 + this.moodTint.g * 0.28, 0.72 + this.moodTint.b * 0.28);
+    }
     this.skyMat.uniforms.uTime.value = elapsed;
     this.floorMat.uniforms.uTime.value = elapsed;
     const targetR = sim ? sim.arenaR : 13.6;
@@ -543,7 +662,7 @@ export class GameView {
       child.rotation.y += dt * 0.4;
     });
 
-    const shake = sim ? sim.shake * sim.shake * (this.reduceMotion ? 0.15 : 1) : 0;
+    const shake = sim ? sim.shake * sim.shake * this.shakeGain * (this.reduceMotion ? 0.2 : 1) : 0;
     if (!sim) {
       this.focus.set(Math.sin(elapsed * 0.18) * 0.6, 0, Math.cos(elapsed * 0.14) * 0.35);
       this.player.position.set(0, 0.18 + Math.sin(elapsed * 1.4) * 0.08, 0);
@@ -591,14 +710,21 @@ export class GameView {
     this.camera.position.copy(this.camPos);
     this.camera.lookAt(this.look.x, 0.4, this.look.z);
 
+    this.shards.forEach((mesh, i) => {
+      const a = elapsed * (0.9 + i * 0.35) + i * 2.1;
+      const rad = 0.82 + (i % 2) * 0.18;
+      mesh.position.set(Math.cos(a) * rad, 0.2 + Math.sin(elapsed * 2.2 + i) * 0.08, Math.sin(a) * rad);
+      mesh.rotation.y += dt * 1.6;
+    });
     this.syncGhosts(dt);
     this.syncEnemies(sim, elapsed);
-    this.syncShots(sim);
+    this.syncShots(sim, elapsed);
     this.syncLoot(sim, elapsed);
     this.syncOrbits(sim, elapsed);
     this.syncZones(sim);
     this.syncHazards(sim, elapsed);
     this.syncWaves(dt);
+    this.syncSlashes(dt);
     this.syncSparks(dt);
     if (this.direct) this.renderer.render(this.scene, this.camera);
     else this.composer.render();
@@ -635,8 +761,9 @@ export class GameView {
         const die = e.dying > 0 ? Math.max(0.02, e.dying / (e.kind === 'boss' ? 0.9 : 0.32)) : 1;
         view.group.position.set(e.x, (e.dying > 0 ? (1 - die) * 0.9 : Math.sin(elapsed * 2 + e.id) * 0.05), e.z);
         view.group.rotation.y = -e.facing;
-        view.group.scale.setScalar(die * (e.elite ? 1.12 : 1));
-        view.mat.uniforms.uHurt.value = e.hurt > 0 ? 1 : 0;
+        const punch = e.hurt > 0 ? 1 + e.hurt * 1.6 : 1;
+        view.group.scale.setScalar(die * (e.elite ? 1.12 : 1) * punch);
+        view.mat.uniforms.uHurt.value = Math.min(1, e.hurt * 6.5);
         const ratio = Math.max(0.001, e.hp / e.maxHp);
         view.fill.scale.x = ratio;
         view.fill.position.x = ((ratio - 1) * 0.9) / 2;
@@ -650,6 +777,7 @@ export class GameView {
       if (seen.has(id)) continue;
       this.scene.remove(view.group);
       view.mat.dispose();
+      view.coreMat.dispose();
       this.enemies.delete(id);
     }
   }
@@ -682,6 +810,15 @@ export class GameView {
       mesh.scale.setScalar(0.85);
     }
     group.add(mesh);
+    const coreMat = new THREE.MeshBasicMaterial({
+      color: e.elite ? 0xffe3ae : pal[1],
+      transparent: true,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const core = new THREE.Mesh(this.geo.oct, coreMat);
+    core.scale.setScalar(e.kind === 'boss' ? 0.95 : e.kind === 'warden' ? 0.5 : 0.32);
+    group.add(core);
     const bars = new THREE.Group();
     const bg = new THREE.Mesh(this.geo.bar, new THREE.MeshBasicMaterial({ color: 0x140c10 }));
     const fill = new THREE.Mesh(this.geo.bar, new THREE.MeshBasicMaterial({ color: e.elite ? 0xffd58a : 0xff6a4a }));
@@ -712,10 +849,10 @@ export class GameView {
       eclipse.rotation.x = Math.PI / 2.4;
       group.add(eclipse);
     }
-    return { group, mat, fill, bars, shield, eclipse };
+    return { group, mat, fill, bars, shield, eclipse, coreMat };
   }
 
-  private syncShots(sim: Sim | null) {
+  private syncShots(sim: Sim | null, elapsed: number) {
     const seen = new Set<number>();
     if (sim) {
       for (const pr of sim.projectiles) {
@@ -733,6 +870,12 @@ export class GameView {
         }
         mesh.position.set(pr.x, 0.55, pr.z);
         if (pr.kind !== 'orb') mesh.rotation.y = -Math.atan2(pr.vz, pr.vx);
+        const last = (mesh.userData.trail as number) ?? 0;
+        if (this.tier < 2 && elapsed - last > 0.035) {
+          mesh.userData.trail = elapsed;
+          const hex = pr.friendly ? (sim.aspect === 'pulse' ? '#d8c6ff' : '#ffe0ad') : '#ff6a45';
+          this.spark(pr.x, 0.5, pr.z, -pr.vx * 0.04, 0.15, -pr.vz * 0.04, 0.2, pr.kind === 'lance' ? 8 : 5, hex);
+        }
       }
     }
     for (const [id, mesh] of this.shots) {
@@ -898,18 +1041,82 @@ export class GameView {
       wave.life -= dt;
       const u = 1 - wave.life / wave.max;
       wave.mesh.visible = true;
-      wave.mesh.scale.setScalar(0.4 + u * 4.5);
-      (wave.mesh.material as THREE.MeshBasicMaterial).opacity = Math.max(0, wave.life / wave.max) * 0.7;
+      wave.mesh.scale.setScalar(0.35 + u * (3.4 + wave.power * 2.2));
+      (wave.mesh.material as THREE.MeshBasicMaterial).opacity = Math.max(0, wave.life / wave.max) * 0.85;
     }
   }
 
-  private shock(x: number, z: number, color: string) {
+  private shock(x: number, z: number, color: string, power = 1) {
     const wave = this.waves.find((item) => item.life <= 0) ?? this.waves[0];
-    wave.life = 0.42;
-    wave.max = 0.42;
+    wave.life = 0.34;
+    wave.max = 0.34;
+    wave.power = power;
     wave.mesh.position.set(x, 0.08, z);
-    wave.mesh.scale.setScalar(0.4);
+    wave.mesh.scale.setScalar(0.35);
     (wave.mesh.material as THREE.MeshBasicMaterial).color.set(color);
+  }
+
+  private spawnSlash(x: number, z: number, ang: number, r: number, arc: number, color: string) {
+    let slot = this.slashes[0];
+    for (const item of this.slashes) if (item.life < slot.life) slot = item;
+    slot.life = 0.16;
+    slot.max = 0.16;
+    slot.mesh.visible = true;
+    slot.mesh.position.set(x, 0.14, z);
+    slot.mesh.rotation.set(-Math.PI / 2, 0, -ang);
+    slot.mesh.scale.set(r, r, r);
+    const mat = slot.mesh.material as THREE.ShaderMaterial;
+    (mat.uniforms.uColor.value as THREE.Color).set(color);
+    mat.uniforms.uArc.value = arc;
+    mat.uniforms.uAlpha.value = 0.95;
+  }
+
+  private syncSlashes(dt: number) {
+    for (const slash of this.slashes) {
+      if (slash.life <= 0) {
+        slash.mesh.visible = false;
+        continue;
+      }
+      slash.life -= dt;
+      const mat = slash.mesh.material as THREE.ShaderMaterial;
+      mat.uniforms.uAlpha.value = Math.max(0, slash.life / slash.max);
+      slash.mesh.visible = slash.life > 0;
+    }
+  }
+
+  private makeStars(count: number): THREE.Points {
+    const pos = new Float32Array(count * 3);
+    const col = new Float32Array(count * 3);
+    const size = new Float32Array(count);
+    for (let i = 0; i < count; i++) {
+      const y = 16 + Math.random() * 28;
+      const rad = 22 + Math.random() * 30;
+      const a = Math.random() * Math.PI * 2;
+      pos[i * 3] = Math.cos(a) * rad;
+      pos[i * 3 + 1] = y;
+      pos[i * 3 + 2] = Math.sin(a) * rad * 0.72;
+      const warm = Math.random();
+      col[i * 3] = 0.75 + warm * 0.25;
+      col[i * 3 + 1] = 0.72 + Math.random() * 0.2;
+      col[i * 3 + 2] = 0.8 + Math.random() * 0.2;
+      size[i] = 0.7 + Math.random() * 1.6;
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    geo.setAttribute('aColor', new THREE.BufferAttribute(col, 3));
+    geo.setAttribute('aSize', new THREE.BufferAttribute(size, 1));
+    const points = new THREE.Points(
+      geo,
+      new THREE.ShaderMaterial({
+        transparent: true,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        vertexShader: POINT_VERT,
+        fragmentShader: POINT_FRAG,
+      }),
+    );
+    points.frustumCulled = false;
+    return points;
   }
 
   private syncSparks(dt: number) {
@@ -956,9 +1163,9 @@ export class GameView {
     this.color.set(hex);
     this.sparks.push({
       x, y, z, vx, vy, vz, life, max: life, size,
-      r: this.color.r * 1.6,
-      g: this.color.g * 1.6,
-      b: this.color.b * 1.6,
+      r: this.color.r * 1.15,
+      g: this.color.g * 1.15,
+      b: this.color.b * 1.15,
     });
   }
 }

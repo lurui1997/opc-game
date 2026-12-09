@@ -1667,12 +1667,12 @@ export function hurtEnemy(sim: Sim, e: Actor, raw: number, srcX: number, srcZ: n
 
 function applyEnemyDamage(sim: Sim, e: Actor, dmg: number, srcX: number, srcZ: number, opts: HurtOpts, crit: boolean) {
   e.hp -= dmg;
-  e.hurt = 0.12;
+  e.hurt = 0.18;
   sim.dealt += dmg;
   const dx = e.x - srcX;
   const dz = e.z - srcZ;
   const len = Math.hypot(dx, dz) || 1;
-  let knock = opts.knock ?? 2.2;
+  let knock = opts.knock ?? 3.1;
   if (e.kind === 'boss') knock *= 0.12;
   else if (e.kind === 'warden') knock *= 0.35;
   e.vx += (dx / len) * knock;
@@ -1683,8 +1683,8 @@ function applyEnemyDamage(sim: Sim, e: Actor, dmg: number, srcX: number, srcZ: n
     sim.comboT = 2.35;
     sim.maxCombo = Math.max(sim.maxCombo, sim.combo);
     sim.score += crit ? 14 : 5;
-    sim.hitstop = Math.max(sim.hitstop, opts.heavy ? 0.055 : 0.03);
-    sim.shake = Math.min(1, sim.shake + (opts.heavy ? 0.32 : 0.14));
+    sim.hitstop = Math.max(sim.hitstop, opts.heavy ? 0.084 : 0.048);
+    sim.shake = Math.min(1, sim.shake + (opts.heavy ? 0.38 : 0.16));
     pushFloat(sim, e.x, e.z + 0.2, `${dmg}`, crit ? 'crit' : 'dmg');
     const leach = rank(sim, 'leech');
     if (leach > 0) {
@@ -1737,6 +1737,8 @@ function killEnemy(sim: Sim, e: Actor) {
   const bonus = Math.round((e.kind === 'boss' ? 900 : 42) * threat(sim) * (e.elite ? 1.8 : 1));
   sim.score += bonus;
   sim.events.push({ t: 'kill', x: e.x, z: e.z, kind: e.kind });
+  sim.hitstop = Math.max(sim.hitstop, e.kind === 'boss' ? 0.12 : 0.072);
+  sim.shake = Math.min(1, sim.shake + (e.kind === 'boss' ? 0.62 : 0.34));
   if (e.kind === 'boss') {
     for (const other of sim.enemies) {
       if (other !== e && !other.dead && other.dying <= 0) {
@@ -1770,8 +1772,8 @@ export function hurtPlayer(sim: Sim, amount: number, srcX: number, srcZ: number)
       p.perfectUsed = true;
       sim.perfects += 1;
       sim.slowT = Math.max(sim.slowT, 0.32);
-      sim.hitstop = Math.max(sim.hitstop, 0.055);
-      sim.shake = Math.min(1, sim.shake + 0.28);
+      sim.hitstop = Math.max(sim.hitstop, 0.078);
+      sim.shake = Math.min(1, sim.shake + 0.22);
       sim.score += 40;
       const flow = rank(sim, 'flow');
       if (flow >= 1) {

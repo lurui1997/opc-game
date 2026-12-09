@@ -241,9 +241,12 @@ button.ghost:hover { color: var(--ink); border-color: transparent; }
   display: flex;
   gap: 8px;
 }
-#skills div {
+#skills button {
   width: 54px;
   height: 54px;
+  min-height: 0;
+  padding: 0;
+  letter-spacing: 0;
   border: 1px solid var(--line);
   display: grid;
   place-items: center;

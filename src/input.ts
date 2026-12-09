@@ -1,3 +1,5 @@
+import { initialLatch, reducePointer, wantsAttack, type AimLatch } from './aim-input.ts';
+
 export interface RawInput {
   moveX: number;
   moveZ: number;
@@ -35,15 +37,12 @@ export class InputController {
   private padAimZ = 0;
   private touchAttack = false;
   private padAttack = false;
-  private pointerAttack = false;
   private dashLatch = false;
   private heavyLatch = false;
   private abilityLatch = false;
   private pointerX = 0;
   private pointerY = 0;
-  private pointerActive = false;
-  private mouseAimUntil = 0;
-  private rightHeld = false;
+  private latch: AimLatch = initialLatch();
   private gpPrev: boolean[] = [];
 
   constructor(private hooks: Hooks) {
@@ -56,7 +55,9 @@ export class InputController {
     window.addEventListener('blur', () => this.blur());
     window.addEventListener('pointerdown', (e) => this.onPointerDown(e));
     window.addEventListener('pointerup', (e) => this.onPointerUp(e));
-    window.addEventListener('pointercancel', (e) => this.onPointerUp(e));
+    window.addEventListener('pointercancel', (e) => {
+      this.latch = reducePointer(this.latch, { type: 'cancel', pointerType: e.pointerType, button: e.button });
+    });
     window.addEventListener('pointermove', (e) => this.onPointerMove(e));
     window.addEventListener('contextmenu', (e) => e.preventDefault());
   }
@@ -75,6 +76,18 @@ export class InputController {
     });
     this.bindHold(root.querySelector('#btn-attack'), (down) => {
       this.touchAttack = down;
+    });
+    this.bindHold(root.querySelector('#cd-attack'), (down) => {
+      this.touchAttack = down;
+    });
+    this.bindTap(root.querySelector('#cd-heavy'), () => {
+      this.heavyLatch = true;
+    });
+    this.bindTap(root.querySelector('#cd-dash'), () => {
+      this.dashLatch = true;
+    });
+    this.bindTap(root.querySelector('#cd-ability'), () => {
+      this.abilityLatch = true;
     });
     this.bindTap(root.querySelector('#btn-heavy'), () => {
       this.heavyLatch = true;
@@ -104,7 +117,13 @@ export class InputController {
     const aimX = this.padAim ? this.padAimX : this.aimX;
     const aimZ = this.padAim ? this.padAimZ : this.aimZ;
     const stickFires = this.touchAim && Math.hypot(aimX, aimZ) > 0.34;
-    const attack = this.touchAttack || this.pointerAttack || this.padAttack || this.keys.has('KeyJ') || this.keys.has('KeyZ') || stickFires;
+    const attack = wantsAttack({
+      key: this.keys.has('KeyJ') || this.keys.has('KeyZ'),
+      touch: this.touchAttack,
+      pointer: this.latch.pointerAttack,
+      pad: this.padAttack,
+      stick: stickFires,
+    });
     return {
       moveX: x,
       moveZ: z,
@@ -117,8 +136,8 @@ export class InputController {
       abilityPressed: this.abilityLatch,
       pointerX: this.pointerX,
       pointerY: this.pointerY,
-      pointerActive: this.pointerActive,
-      mouseAim: performance.now() < this.mouseAimUntil,
+      pointerActive: this.latch.pointerActive,
+      mouseAim: this.latch.mouseHeld,
     };
   }
 
@@ -151,39 +170,38 @@ export class InputController {
   }
 
   private onPointerDown(e: PointerEvent) {
-    if (e.pointerType !== 'mouse') return;
-    if (interactive(e.target)) return;
+    const onUi = interactive(e.target);
+    this.latch = reducePointer(this.latch, {
+      type: 'down',
+      pointerType: e.pointerType,
+      button: e.button,
+      interactive: onUi,
+    });
+    if (e.pointerType !== 'mouse' || onUi) return;
     this.pointerX = e.clientX;
     this.pointerY = e.clientY;
-    this.pointerActive = true;
-    if (e.button === 0) this.pointerAttack = true;
-    if (e.button === 2) {
-      this.rightHeld = true;
-      this.heavyLatch = true;
-    }
-    if (e.button === 0 || e.button === 2) this.mouseAimUntil = Number.POSITIVE_INFINITY;
+    if (e.button === 2) this.heavyLatch = true;
   }
 
   private onPointerUp(e: PointerEvent) {
-    if (e.button === 0) this.pointerAttack = false;
-    if (e.button === 2) this.rightHeld = false;
-    if ((e.button === 0 || e.button === 2) && !this.pointerAttack && !this.rightHeld) {
-      this.mouseAimUntil = performance.now() + 450;
-    }
+    this.latch = reducePointer(this.latch, { type: 'up', pointerType: e.pointerType, button: e.button });
   }
 
   private onPointerMove(e: PointerEvent) {
     if (e.pointerType !== 'mouse') return;
     this.pointerX = e.clientX;
     this.pointerY = e.clientY;
-    this.pointerActive = !interactive(e.target);
+    this.latch = reducePointer(this.latch, {
+      type: 'move',
+      pointerType: 'mouse',
+      buttons: e.buttons,
+      interactive: interactive(e.target),
+    });
   }
 
   private blur() {
     this.keys.clear();
-    this.pointerAttack = false;
-    this.rightHeld = false;
-    this.mouseAimUntil = 0;
+    this.latch = reducePointer(this.latch, { type: 'blur' });
     this.touchAttack = false;
     this.padAttack = false;
     this.stickX = 0;

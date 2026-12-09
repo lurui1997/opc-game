@@ -151,7 +151,7 @@ function toggleSound() {
 }
 
 function aimWithMouse(raw: RawInput): RawInput {
-  if (!view || !sim || raw.aimActive || !raw.pointerActive) return raw;
+  if (!view || !sim || raw.aimActive || !raw.mouseAim || !raw.pointerActive) return raw;
   const hit = view.groundPoint(raw.pointerX, raw.pointerY);
   if (!hit) return raw;
   return {

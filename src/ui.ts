@@ -320,7 +320,7 @@ function markup(): string {
         <div id="cd-dash"><b>冲</b><small>空格</small></div>
         <div id="cd-ability"><b>技</b><small>Q</small></div>
       </div>
-      <p id="hint">WASD 移动 · 鼠标瞄准 · 按住左键攻击 · 空格冲刺 · Q 技能 · 右键重击</p>
+      <p id="hint">WASD 移动 · 自动锁定最近敌人 · J 攻击 · 空格冲刺 · Q 技能 · K 重击 · 按住鼠标改为指向光标</p>
     </div>
     <div id="touch">
       <div id="stick-move" class="stick"><i class="nub"></i></div>
@@ -354,7 +354,7 @@ function markup(): string {
       <div class="panel prose">
         <p class="eyebrow"><span>说明</span></p>
         <h2>怎么战斗</h2>
-        <p>俯视操作。瞄准决定斩击方向；没有鼠标时，朝移动方向出招。冲刺全程无敌。若在攻击命中的那一瞬间冲刺，会进入短暂慢动作。学会「顺流」之后，这次闪避还会强化下一次攻击。震动分关、轻、浓，可在标题或暂停里改。系统开启减少动态效果时会再减弱。</p>
+        <p>俯视操作。不按鼠标时，攻击自动朝向最近的敌人，脚下会亮起一圈锁定。没有敌人时朝移动方向出招。按住鼠标左键则改为指向光标。触屏上的攻击键同样自动锁定，右摇杆可以手动瞄准。冲刺全程无敌。若在攻击命中的那一瞬间冲刺，会进入短暂慢动作。学会「顺流」之后，这次闪避还会强化下一次攻击。震动分关、轻、浓，可在标题或暂停里改。系统开启减少动态效果时会再减弱。</p>
         <div class="table">${controls}</div>
         <h3>环上的东西</h3>
         <ul class="bestiary">${bestiary}</ul>

@@ -201,6 +201,7 @@ export interface Sim {
   nextId: number;
   settled: boolean;
   trailAcc: number;
+  lockId: number;
 }
 
 export const STEP = 1 / 60;
@@ -291,6 +292,7 @@ export function createSim(aspect: AspectId, mode: Mode, seed = 1): Sim {
     nextId: 2,
     settled: false,
     trailAcc: 0,
+    lockId: 0,
   };
   sim.player.id = 1;
   if (aspect === 'orbit') {
@@ -671,6 +673,50 @@ function decayFloats(sim: Sim, dt: number, banners: boolean) {
   if (sim.hintT > 0) sim.hintT -= dt;
 }
 
+function aimPlayer(sim: Sim, input: Input, dt: number) {
+  const p = sim.player;
+  if (input.aimActive && Math.hypot(input.aimX, input.aimZ) > 0.01) {
+    p.facing = Math.atan2(input.aimZ, input.aimX);
+    sim.lockId = 0;
+    return;
+  }
+  const target = pickLock(sim);
+  sim.lockId = target?.id ?? 0;
+  if (target) {
+    const want = Math.atan2(target.z - p.z, target.x - p.x);
+    const attacking = input.attack || input.heavyPressed || input.abilityPressed || p.swingT > 0 || p.heavyWind > 0 || p.lungeT > 0;
+    p.facing = attacking ? want : approachAngle(p.facing, want, dt * 10);
+    return;
+  }
+  if (Math.hypot(input.moveX, input.moveZ) > 0.25 && p.dashT <= 0 && p.lungeT <= 0) {
+    p.facing = Math.atan2(input.moveZ, input.moveX);
+  }
+}
+
+function pickLock(sim: Sim): Actor | null {
+  const p = sim.player;
+  let nearest: Actor | null = null;
+  let nearestD = Infinity;
+  let current: Actor | null = null;
+  let currentD = Infinity;
+  for (const e of sim.enemies) {
+    if (e.dead || e.dying > 0) continue;
+    const d = Math.hypot(e.x - p.x, e.z - p.z);
+    if (e.id === sim.lockId) {
+      current = e;
+      currentD = d;
+    }
+    if (!nearest || d < nearestD || (d === nearestD && e.id < nearest.id)) {
+      nearest = e;
+      nearestD = d;
+    }
+  }
+  if (!nearest) return null;
+  if (!current) return nearest;
+  if (nearest.id !== current.id && nearestD < currentD * 0.82) return nearest;
+  return current;
+}
+
 function stepPlayer(sim: Sim, input: Input, dt: number, canFight: boolean) {
   const p = sim.player;
   p.vx *= Math.exp(-9 * dt);
@@ -686,11 +732,7 @@ function stepPlayer(sim: Sim, input: Input, dt: number, canFight: boolean) {
   p.comboWindow = Math.max(0, p.comboWindow - dt);
   if (sim.spinBoost > 0) sim.spinBoost = Math.max(0, sim.spinBoost - dt);
 
-  if (input.aimActive && Math.hypot(input.aimX, input.aimZ) > 0.01) {
-    p.facing = Math.atan2(input.aimZ, input.aimX);
-  } else if (Math.hypot(input.moveX, input.moveZ) > 0.25 && p.dashT <= 0 && p.lungeT <= 0) {
-    p.facing = Math.atan2(input.moveZ, input.moveX);
-  }
+  aimPlayer(sim, input, dt);
 
   if (canFight && input.dashPressed && p.dashCd <= 0 && p.dashT <= 0) beginDash(sim, input);
 

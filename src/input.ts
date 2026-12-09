@@ -11,6 +11,7 @@ export interface RawInput {
   pointerX: number;
   pointerY: number;
   pointerActive: boolean;
+  mouseAim: boolean;
 }
 
 interface Hooks {
@@ -41,6 +42,8 @@ export class InputController {
   private pointerX = 0;
   private pointerY = 0;
   private pointerActive = false;
+  private mouseAimUntil = 0;
+  private rightHeld = false;
   private gpPrev: boolean[] = [];
 
   constructor(private hooks: Hooks) {
@@ -115,6 +118,7 @@ export class InputController {
       pointerX: this.pointerX,
       pointerY: this.pointerY,
       pointerActive: this.pointerActive,
+      mouseAim: performance.now() < this.mouseAimUntil,
     };
   }
 
@@ -149,12 +153,23 @@ export class InputController {
   private onPointerDown(e: PointerEvent) {
     if (e.pointerType !== 'mouse') return;
     if (interactive(e.target)) return;
+    this.pointerX = e.clientX;
+    this.pointerY = e.clientY;
+    this.pointerActive = true;
     if (e.button === 0) this.pointerAttack = true;
-    if (e.button === 2) this.heavyLatch = true;
+    if (e.button === 2) {
+      this.rightHeld = true;
+      this.heavyLatch = true;
+    }
+    if (e.button === 0 || e.button === 2) this.mouseAimUntil = Number.POSITIVE_INFINITY;
   }
 
   private onPointerUp(e: PointerEvent) {
     if (e.button === 0) this.pointerAttack = false;
+    if (e.button === 2) this.rightHeld = false;
+    if ((e.button === 0 || e.button === 2) && !this.pointerAttack && !this.rightHeld) {
+      this.mouseAimUntil = performance.now() + 450;
+    }
   }
 
   private onPointerMove(e: PointerEvent) {
@@ -167,6 +182,8 @@ export class InputController {
   private blur() {
     this.keys.clear();
     this.pointerAttack = false;
+    this.rightHeld = false;
+    this.mouseAimUntil = 0;
     this.touchAttack = false;
     this.padAttack = false;
     this.stickX = 0;

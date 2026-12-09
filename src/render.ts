@@ -294,6 +294,7 @@ export class GameView {
   private readonly waves: { mesh: THREE.Mesh; life: number; max: number; power: number }[] = [];
   private readonly slashes: { mesh: THREE.Mesh; life: number; max: number }[] = [];
   private readonly shards: THREE.Mesh[] = [];
+  private readonly lockRing: THREE.Mesh;
   private readonly moodTint = new THREE.Color('#e4c48a');
   private readonly moodTarget = new THREE.Color('#e4c48a');
   private shakeGain = 0.42;
@@ -516,6 +517,20 @@ export class GameView {
       this.slashes.push({ mesh, life: 0, max: 0.16 });
     }
 
+    this.lockRing = new THREE.Mesh(
+      new THREE.TorusGeometry(1, 0.02, 6, 40),
+      new THREE.MeshBasicMaterial({
+        color: 0xffe7b0,
+        transparent: true,
+        opacity: 0.8,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      }),
+    );
+    this.lockRing.rotation.x = Math.PI / 2;
+    this.lockRing.visible = false;
+    this.scene.add(this.lockRing);
+
     this.composer = new EffectComposer(this.renderer);
     this.composer.addPass(new RenderPass(this.scene, this.camera));
     this.bloom = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.32, 0.22, 1.12);
@@ -726,6 +741,7 @@ export class GameView {
     this.syncWaves(dt);
     this.syncSlashes(dt);
     this.syncSparks(dt);
+    this.syncLock(sim, elapsed);
     if (this.direct) this.renderer.render(this.scene, this.camera);
     else this.composer.render();
   }
@@ -745,6 +761,22 @@ export class GameView {
       const mat = mesh.material as THREE.ShaderMaterial;
       mat.uniforms.uAlpha.value = Math.max(0, g.life / 0.26) * 0.45;
     });
+  }
+
+  private syncLock(sim: Sim | null, elapsed: number) {
+    if (!sim || sim.lockId === 0) {
+      this.lockRing.visible = false;
+      return;
+    }
+    const e = sim.enemies.find((item) => item.id === sim.lockId && !item.dead && item.dying <= 0);
+    if (!e) {
+      this.lockRing.visible = false;
+      return;
+    }
+    this.lockRing.visible = true;
+    this.lockRing.position.set(e.x, 0.05, e.z);
+    const pulse = 1 + Math.sin(elapsed * 5.5) * 0.05;
+    this.lockRing.scale.setScalar(Math.max(0.55, e.r * 1.7) * pulse);
   }
 
   private syncEnemies(sim: Sim | null, elapsed: number) {

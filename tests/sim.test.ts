@@ -161,6 +161,88 @@ test('垒壁增加最大生命', () => {
   assert.equal(sim.ranks.bulwark, 1);
 });
 
+test('没有手动瞄准时攻击朝向更近的敌人', () => {
+  const sim = blank();
+  sim.player.facing = 0;
+  const near = spawnEnemy(sim, 'mote', -1.3, 0, false);
+  const far = spawnEnemy(sim, 'mote', 5, 0, false);
+  const input = idleInput();
+  input.attack = true;
+  for (let i = 0; i < 40; i++) stepSim(sim, input, STEP);
+  assert.equal(sim.lockId, near.id);
+  assert.ok(near.hp < near.maxHp);
+  assert.equal(far.hp, far.maxHp);
+});
+
+test('等距目标保持锁定，明显更近才会换', () => {
+  const sim = blank();
+  const first = spawnEnemy(sim, 'mote', 4, 0, false);
+  const second = spawnEnemy(sim, 'mote', 0, 4, false);
+  first.speed = 0;
+  second.speed = 0;
+  stepSim(sim, idleInput(), STEP);
+  assert.equal(sim.lockId, first.id);
+  for (let i = 0; i < 30; i++) {
+    second.z = 3.35;
+    stepSim(sim, idleInput(), STEP);
+  }
+  assert.equal(sim.lockId, first.id);
+  second.z = 2.2;
+  stepSim(sim, idleInput(), STEP);
+  assert.equal(sim.lockId, second.id);
+});
+
+test('没有敌人时朝向移动方向', () => {
+  const sim = blank();
+  sim.player.facing = 0;
+  const input = idleInput();
+  input.moveX = 0;
+  input.moveZ = -1;
+  stepSim(sim, input, STEP);
+  assert.equal(sim.lockId, 0);
+  assert.ok(Math.abs(sim.player.facing + Math.PI / 2) < 0.05);
+});
+
+test('手动瞄准覆盖自动锁定', () => {
+  const sim = blank();
+  spawnEnemy(sim, 'mote', -3, 0, false);
+  const input = idleInput();
+  input.aimActive = true;
+  input.aimX = 1;
+  input.aimZ = 0;
+  stepSim(sim, input, STEP);
+  assert.equal(sim.lockId, 0);
+  assert.ok(Math.abs(sim.player.facing) < 0.05);
+});
+
+test('环星斩击朝向锁定的敌人', () => {
+  const sim = blank('orbit');
+  sim.player.facing = 0;
+  const e = spawnEnemy(sim, 'mote', 0, -1.5, false);
+  const input = idleInput();
+  input.attack = true;
+  stepSim(sim, input, STEP);
+  assert.equal(sim.lockId, e.id);
+  assert.ok(Math.abs(sim.player.facing + Math.PI / 2) < 0.05);
+});
+
+test('脉冲光矢飞向最近的敌人，首领也会被锁定', () => {
+  const sim = blank('pulse');
+  const boss = spawnEnemy(sim, 'boss', 0, 4.5, false);
+  const mote = spawnEnemy(sim, 'mote', -2.2, 0, false);
+  const input = idleInput();
+  input.attack = true;
+  stepSim(sim, input, STEP);
+  assert.equal(sim.lockId, mote.id);
+  const shot = sim.projectiles.find((pr) => pr.friendly);
+  assert.ok(shot);
+  assert.ok(shot.vx < 0);
+  mote.dead = true;
+  mote.dying = 1;
+  stepSim(sim, idleInput(), STEP);
+  assert.equal(sim.lockId, boss.id);
+});
+
 function ringAt(id: number): Hazard {
   return {
     id,

@@ -1,7 +1,7 @@
 import { ASPECTS, BESTIARY, CONTROLS, RINGS, offerCopy, type AspectId } from './content.ts';
 import type { Mode, Sim } from './sim.ts';
 import { grade } from './sim.ts';
-import type { Save } from './save.ts';
+import type { Save, ShakeLevel } from './save.ts';
 
 export type Screen = 'title' | 'help' | 'aspect' | 'play' | 'pause' | 'upgrade' | 'result' | 'fail';
 
@@ -11,6 +11,7 @@ export interface UIHandlers {
   retry: () => void;
   title: () => void;
   sound: () => void;
+  shake: () => void;
 }
 
 interface SyncOpts {
@@ -78,6 +79,7 @@ export class GameUI {
   sync(sim: Sim | null, save: Save, opts: SyncOpts) {
     this.el<HTMLElement>('#touch').classList.toggle('is-on', opts.touch && this.screen === 'play');
     this.paintSound(opts.sound);
+    this.paintShake(save.shake);
     if (this.screen === 'title') {
       const descent = save.bestDescent > 0 ? `坠环 ${save.bestDescent}` : '坠环尚无记录';
       const abyss = save.bestAbyss > 0 ? `深渊 ${save.bestAbyss}` : '深渊尚无记录';
@@ -223,6 +225,14 @@ export class GameUI {
     this.el('#floats').replaceChildren();
   }
 
+  private paintShake(level: ShakeLevel) {
+    const label = level === 'off' ? '震动 关' : level === 'full' ? '震动 浓' : '震动 轻';
+    this.root.querySelectorAll<HTMLElement>('[data-shake]').forEach((el) => {
+      el.textContent = label;
+      el.setAttribute('aria-pressed', level === 'off' ? 'false' : 'true');
+    });
+  }
+
   private paintSound(on: boolean) {
     const label = on ? '声音 开' : '声音 关';
     this.root.querySelectorAll<HTMLElement>('[data-sound]').forEach((el) => {
@@ -251,6 +261,9 @@ export class GameUI {
     this.el('#result-home').addEventListener('click', () => this.handlers.title());
     this.root.querySelectorAll('[data-sound]').forEach((el) => {
       el.addEventListener('click', () => this.handlers.sound());
+    });
+    this.root.querySelectorAll('[data-shake]').forEach((el) => {
+      el.addEventListener('click', () => this.handlers.shake());
     });
   }
 
@@ -298,6 +311,7 @@ function markup(): string {
         <p id="score">0</p>
         <button id="btn-pause" type="button">暂停</button>
         <button type="button" data-sound>声音 开</button>
+        <button type="button" data-shake>震动 轻</button>
       </div>
       <div id="combo" hidden><span>连击</span><b id="combo-num">0</b></div>
       <div id="skills">
@@ -332,6 +346,7 @@ function markup(): string {
       </div>
       <footer class="title-foot">
         <span>键盘 · 鼠标 · 触屏 · 手柄</span>
+        <button type="button" data-shake>震动 轻</button>
         <button type="button" data-sound>声音 开</button>
       </footer>
     </section>
@@ -339,7 +354,7 @@ function markup(): string {
       <div class="panel prose">
         <p class="eyebrow"><span>说明</span></p>
         <h2>怎么战斗</h2>
-        <p>俯视操作。瞄准决定斩击方向；没有鼠标时，朝移动方向出招。冲刺全程无敌。若在攻击命中的那一瞬间冲刺，会进入短暂慢动作。学会「顺流」之后，这次闪避还会强化下一次攻击。</p>
+        <p>俯视操作。瞄准决定斩击方向；没有鼠标时，朝移动方向出招。冲刺全程无敌。若在攻击命中的那一瞬间冲刺，会进入短暂慢动作。学会「顺流」之后，这次闪避还会强化下一次攻击。震动分关、轻、浓，可在标题或暂停里改。系统开启减少动态效果时会再减弱。</p>
         <div class="table">${controls}</div>
         <h3>环上的东西</h3>
         <ul class="bestiary">${bestiary}</ul>
@@ -362,6 +377,7 @@ function markup(): string {
         <div class="actions col">
           <button id="resume" class="primary" type="button">继续</button>
           <button id="pause-help" type="button">战斗说明</button>
+          <button type="button" data-shake>震动 轻</button>
           <button id="quit" class="ghost" type="button">结束本局</button>
         </div>
       </div>

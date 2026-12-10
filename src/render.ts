@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { RING_MOODS, type AspectId } from './content.ts';
 import type { Actor, EnemyKind, FX, Sim, Tint } from './sim.ts';
@@ -27,27 +28,32 @@ uniform float uHurt;
 uniform float uEmpower;
 uniform float uAlpha;
 uniform vec3 uFog;
+uniform float uTime;
 void main() {
   vec3 N = normalize(vN);
   vec3 V = normalize(cameraPosition - vW);
-  float fres = pow(1.0 - max(dot(N, V), 0.0), 1.35);
-  float wrap = dot(N, normalize(vec3(-0.35, 0.86, 0.28))) * 0.5 + 0.5;
+  vec3 L = normalize(vec3(-0.42, 0.84, 0.34));
+  float fres = pow(1.0 - max(dot(N, V), 0.0), 1.55);
+  float wrap = dot(N, L) * 0.5 + 0.5;
   float top = clamp(N.y * 0.7 + 0.3, 0.0, 1.0);
-  vec3 edge = uEdge * (0.78 + fres * 0.5);
-  vec3 iri = 0.65 + 0.35 * vec3(
-    sin(fres * 5.2),
-    sin(fres * 5.2 + 2.1),
-    sin(fres * 5.2 + 4.2)
+  float spec = pow(max(dot(reflect(-L, N), V), 0.0), 32.0);
+  float shimmer = 0.5 + 0.5 * sin(vW.y * 6.0 + uTime * 1.4);
+  vec3 edge = uEdge * (0.82 + fres * 0.55);
+  vec3 iri = 0.7 + 0.3 * vec3(
+    sin(fres * 6.0 + shimmer),
+    sin(fres * 6.0 + 2.1),
+    sin(fres * 6.0 + 4.2)
   );
-  vec3 col = mix(uCore * 1.2, edge, fres * 0.7 + top * 0.22);
-  col = mix(col, col * iri + edge * 0.15, fres * 0.4);
-  col *= 0.62 + wrap * 0.5;
-  col += edge * fres * 0.16;
-  col += uEdge * top * 0.1;
-  col += edge * uEmpower * 0.35;
-  col = mix(col, vec3(1.2), clamp(uHurt, 0.0, 1.0) * 0.8);
+  vec3 col = mix(uCore * 1.35, edge, fres * 0.72 + top * 0.18);
+  col = mix(col, col * iri + edge * 0.2, fres * 0.55);
+  col *= 0.5 + wrap * 0.62;
+  col += edge * fres * 0.32;
+  col += vec3(1.0) * spec * 0.28;
+  col += uEdge * top * 0.16;
+  col += edge * uEmpower * 0.45;
+  col = mix(col, vec3(1.35), clamp(uHurt, 0.0, 1.0) * 0.85);
   float dist = length(cameraPosition - vW);
-  col = mix(col, uFog, smoothstep(24.0, 52.0, dist));
+  col = mix(col, uFog, smoothstep(22.0, 48.0, dist));
   gl_FragColor = vec4(col, uAlpha);
 }
 `;
@@ -70,16 +76,19 @@ uniform vec3 uTint;
 void main() {
   float r = length(vPos.xz);
   float fade = smoothstep(uRadius + 1.15, uRadius - 0.4, r);
-  vec3 col = vec3(0.018, 0.016, 0.04);
+  float grain = sin(vPos.x * 9.0 + vPos.z * 7.0) * sin(vPos.x * 3.0 - vPos.z * 5.0);
+  vec3 col = vec3(0.02, 0.016, 0.034) + vec3(0.004) * grain;
   float rings = abs(fract(r * 0.19 - uTime * 0.012) - 0.5);
-  float line = smoothstep(0.03, 0.0, rings);
-  col += uTint * line * 0.34 * fade;
+  float line = smoothstep(0.028, 0.0, rings);
+  col += uTint * line * 0.42 * fade;
   float spokes = abs(fract(atan(vPos.z, vPos.x) * 2.228) - 0.5);
-  col += uTint * smoothstep(0.49, 0.5, spokes) * 0.07 * fade * smoothstep(2.8, 6.2, r);
-  float pool = smoothstep(5.2, 0.35, r);
-  col += uTint * pool * 0.09;
-  float rim = smoothstep(uRadius - 0.9, uRadius - 0.16, r) * smoothstep(uRadius + 0.22, uRadius - 0.04, r);
-  col += mix(uTint, vec3(1.0, 0.9, 0.62), 0.4) * rim * 0.95;
+  col += uTint * smoothstep(0.488, 0.5, spokes) * 0.1 * fade * smoothstep(2.2, 5.4, r);
+  float dais = smoothstep(2.35, 1.7, r) * 0.16 + smoothstep(2.15, 2.28, r) * smoothstep(2.55, 2.28, r);
+  col += mix(uTint, vec3(0.9, 0.82, 0.62), 0.35) * dais;
+  float pool = smoothstep(4.6, 0.2, r);
+  col += uTint * pool * 0.07;
+  float rim = smoothstep(uRadius - 1.05, uRadius - 0.2, r) * smoothstep(uRadius + 0.28, uRadius - 0.02, r);
+  col += mix(uTint, vec3(1.0, 0.92, 0.7), 0.45) * rim * 1.15;
   gl_FragColor = vec4(col, fade);
 }
 `;
@@ -199,6 +208,65 @@ void main() {
 `;
 
 const fogColor = new THREE.Color('#14101c');
+const timeU = { value: 0 };
+
+const GRADE_SHADER = {
+  uniforms: {
+    tDiffuse: { value: null },
+    uPunch: { value: 0 },
+  },
+  vertexShader: `
+    varying vec2 vUv;
+    void main() {
+      vUv = uv;
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    }
+  `,
+  fragmentShader: `
+    precision highp float;
+    uniform sampler2D tDiffuse;
+    uniform float uPunch;
+    varying vec2 vUv;
+    void main() {
+      vec2 uv = vUv;
+      float d = length(uv - 0.5);
+      vec2 off = (uv - 0.5) * d * (0.002 + uPunch * 0.012);
+      float r = texture2D(tDiffuse, uv + off).r;
+      float g = texture2D(tDiffuse, uv).g;
+      float b = texture2D(tDiffuse, uv - off).b;
+      vec3 col = vec3(r, g, b);
+      col = pow(max(col, 0.0), vec3(0.94));
+      col = (col - 0.5) * (1.08 + uPunch * 0.16) + 0.5;
+      col += uPunch * vec3(0.08, 0.03, 0.01);
+      col *= smoothstep(0.92, 0.42, d);
+      gl_FragColor = vec4(col, 1.0);
+    }
+  `,
+};
+
+const SHAFT_VERT = `
+varying vec2 vLocal;
+varying float vH;
+void main() {
+  vLocal = position.xz;
+  vH = uv.y;
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+}
+`;
+
+const SHAFT_FRAG = `
+precision highp float;
+varying vec2 vLocal;
+varying float vH;
+uniform vec3 uTint;
+void main() {
+  float rad = length(vLocal);
+  float limit = mix(3.1, 0.55, vH);
+  float soft = smoothstep(limit, limit * 0.12, rad);
+  float a = soft * smoothstep(0.0, 0.12, vH) * (1.0 - vH) * 0.14;
+  gl_FragColor = vec4(uTint * 1.35, a);
+}
+`;
 
 const TINTS: Record<Tint, string> = {
   gold: '#ffd7a1',
@@ -260,6 +328,7 @@ function crystalMaterial(core: string, edge: string, alpha = 1): THREE.ShaderMat
       uEmpower: { value: 0 },
       uAlpha: { value: alpha },
       uFog: { value: fogColor },
+      uTime: timeU,
     },
     vertexShader: CRYSTAL_VERT,
     fragmentShader: CRYSTAL_FRAG,
@@ -276,6 +345,13 @@ export class GameView {
   private readonly floorMat: THREE.ShaderMaterial;
   private readonly skyMat: THREE.ShaderMaterial;
   private readonly player: THREE.Group;
+  private readonly body: THREE.Group;
+  private readonly weaponPivot: THREE.Group;
+  private readonly cape: THREE.Group;
+  private readonly shadow: THREE.Mesh;
+  private readonly shaft: THREE.Mesh;
+  private readonly arches: THREE.Group;
+  private readonly grade: ShaderPass;
   private readonly playerMat: THREE.ShaderMaterial;
   private readonly sword: THREE.Mesh;
   private readonly staff: THREE.Mesh;
@@ -316,6 +392,9 @@ export class GameView {
   private stress = 0;
   private direct = false;
   private particleCap = 420;
+  private fovKick = 0;
+  private bossSeen = false;
+  private qualityLow = false;
   private reduceMotion: boolean;
   private geo: {
     ico: THREE.BufferGeometry;
@@ -416,39 +495,129 @@ export class GameView {
 
     this.playerMat = crystalMaterial('#24180c', '#ffe0ad');
     this.player = new THREE.Group();
-    const body = new THREE.Mesh(this.geo.ico, this.playerMat);
-    const core = new THREE.Mesh(this.geo.oct, crystalMaterial('#fff4d2', '#fffaf0'));
-    core.scale.setScalar(0.72);
+    this.body = new THREE.Group();
+    const hip = new THREE.Mesh(flatGeometry(new THREE.BoxGeometry(0.36, 0.12, 0.22)), this.playerMat);
+    hip.position.y = 0.12;
+    const torso = new THREE.Mesh(flatGeometry(new THREE.CylinderGeometry(0.16, 0.26, 0.46, 6)), this.playerMat);
+    torso.position.y = 0.4;
+    const chest = new THREE.Mesh(flatGeometry(new THREE.BoxGeometry(0.46, 0.16, 0.22)), this.playerMat);
+    chest.position.y = 0.58;
+    const head = new THREE.Mesh(this.geo.oct, this.playerMat);
+    head.scale.set(0.34, 0.4, 0.28);
+    head.position.y = 0.9;
+    const visor = new THREE.Mesh(
+      new THREE.BoxGeometry(0.22, 0.05, 0.08),
+      new THREE.MeshBasicMaterial({ color: 0xfff6dd }),
+    );
+    visor.position.set(0.1, 0.9, 0);
+    const pauldron = flatGeometry(new THREE.BoxGeometry(0.18, 0.1, 0.18));
+    const pa = new THREE.Mesh(pauldron, this.playerMat);
+    pa.position.set(0.28, 0.6, 0);
+    const pb = new THREE.Mesh(pauldron, this.playerMat);
+    pb.position.set(-0.28, 0.6, 0);
+    const legGeo = flatGeometry(new THREE.BoxGeometry(0.09, 0.32, 0.1));
+    const legL = new THREE.Mesh(legGeo, this.playerMat);
+    legL.position.set(-0.1, -0.02, 0);
+    const legR = new THREE.Mesh(legGeo, this.playerMat);
+    legR.position.set(0.1, -0.02, 0);
+    this.cape = new THREE.Group();
+    this.cape.position.set(-0.16, 0.62, 0);
+    const capeMat = new THREE.MeshBasicMaterial({
+      color: 0xe7c78a,
+      transparent: true,
+      opacity: 0.78,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    for (let i = 0; i < 4; i++) {
+      const rib = new THREE.Mesh(new THREE.PlaneGeometry(0.14, 0.72), capeMat);
+      rib.position.set(0, -0.32, (i - 1.5) * 0.07);
+      this.cape.add(rib);
+    }
+    this.body.add(hip, torso, chest, head, visor, pa, pb, legL, legR, this.cape);
     const halo = new THREE.Mesh(
-      new THREE.TorusGeometry(0.66, 0.018, 8, 40),
+      new THREE.TorusGeometry(0.78, 0.02, 8, 48),
       new THREE.MeshBasicMaterial({ color: 0xe7c78a }),
     );
     halo.rotation.x = Math.PI / 2;
-    halo.position.y = -0.28;
+    halo.position.y = 0.04;
+    const halo2 = new THREE.Mesh(
+      new THREE.TorusGeometry(0.96, 0.012, 6, 40),
+      new THREE.MeshBasicMaterial({ color: 0xfff3d2, transparent: true, opacity: 0.7 }),
+    );
+    halo2.rotation.x = Math.PI / 2.4;
+    halo2.position.y = 0.5;
     const glow = new THREE.Mesh(
-      new THREE.CircleGeometry(0.78, 24),
-      new THREE.MeshBasicMaterial({ color: 0xe7c78a, transparent: true, opacity: 0.16, depthWrite: false, blending: THREE.AdditiveBlending }),
+      new THREE.CircleGeometry(0.9, 28),
+      new THREE.MeshBasicMaterial({ color: 0xe7c78a, transparent: true, opacity: 0.2, depthWrite: false, blending: THREE.AdditiveBlending }),
     );
     glow.rotation.x = -Math.PI / 2;
-    glow.position.y = 0.02;
-    this.sword = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.05, 0.08), crystalMaterial('#4a3518', '#ffe1a8'));
-    this.sword.position.set(0.62, 0.05, 0);
-    this.staff = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.9, 0.08), crystalMaterial('#1a1028', '#d8c6ff'));
-    this.staff.position.set(0.42, 0.2, 0);
+    glow.position.y = 0.03;
+    this.weaponPivot = new THREE.Group();
+    this.weaponPivot.position.set(0.34, 0.48, 0.02);
+    this.sword = new THREE.Mesh(flatGeometry(new THREE.BoxGeometry(0.92, 0.06, 0.1)), crystalMaterial('#4a3518', '#ffe7c2'));
+    this.sword.position.set(0.5, 0, 0);
+    this.staff = new THREE.Mesh(flatGeometry(new THREE.BoxGeometry(0.08, 1.05, 0.08)), crystalMaterial('#1a1028', '#e4d4ff'));
+    this.staff.position.set(0.12, 0.2, 0);
     this.staff.visible = false;
     const lamp = new THREE.Mesh(
       this.geo.oct,
-      new THREE.MeshBasicMaterial({ color: 0xfff3d2, transparent: true, opacity: 0.4, blending: THREE.AdditiveBlending, depthWrite: false }),
+      new THREE.MeshBasicMaterial({ color: 0xfff6e4, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false }),
     );
-    lamp.scale.setScalar(0.24);
+    lamp.scale.setScalar(0.16);
+    lamp.position.y = 0.72;
+    this.staff.add(lamp);
+    this.weaponPivot.add(this.sword, this.staff);
     for (let i = 0; i < 3; i++) {
       const shard = new THREE.Mesh(this.geo.tetra, crystalMaterial('#1a140c', '#ffe7bf'));
       shard.scale.setScalar(0.22 + i * 0.04);
       this.player.add(shard);
       this.shards.push(shard);
     }
-    this.player.add(body, core, halo, glow, lamp, this.sword, this.staff);
+    this.shadow = new THREE.Mesh(
+      new THREE.CircleGeometry(0.62, 24),
+      new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.45, depthWrite: false }),
+    );
+    this.shadow.rotation.x = -Math.PI / 2;
+    this.scene.add(this.shadow);
+    this.player.add(this.body, halo, halo2, glow, this.weaponPivot);
     this.scene.add(this.player);
+
+    this.arches = new THREE.Group();
+    const stone = crystalMaterial('#121018', '#8d7d68');
+    const pillar = flatGeometry(new THREE.BoxGeometry(0.32, 2.8, 0.32));
+    const lintel = flatGeometry(new THREE.BoxGeometry(1.7, 0.24, 0.32));
+    for (let i = 0; i < 10; i++) {
+      const a = (i / 10) * Math.PI * 2;
+      const gate = new THREE.Group();
+      const rad = 16.4;
+      gate.position.set(Math.cos(a) * rad, 0, Math.sin(a) * rad);
+      gate.lookAt(0, 0, 0);
+      const left = new THREE.Mesh(pillar, stone);
+      left.position.set(-0.7, 1.4, 0);
+      const right = new THREE.Mesh(pillar, stone);
+      right.position.set(0.7, 1.4, 0);
+      const top = new THREE.Mesh(lintel, stone);
+      top.position.y = 2.9;
+      gate.add(left, right, top);
+      this.arches.add(gate);
+    }
+    this.scene.add(this.arches);
+
+    this.shaft = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.55, 3.1, 18, 28, 1, true),
+      new THREE.ShaderMaterial({
+        transparent: true,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+        blending: THREE.AdditiveBlending,
+        uniforms: { uTint: { value: this.moodTint } },
+        vertexShader: SHAFT_VERT,
+        fragmentShader: SHAFT_FRAG,
+      }),
+    );
+    this.shaft.position.y = 8.2;
+    this.scene.add(this.shaft);
 
     this.charge = new THREE.Mesh(
       new THREE.RingGeometry(0.72, 0.8, 48),
@@ -533,16 +702,35 @@ export class GameView {
 
     this.composer = new EffectComposer(this.renderer);
     this.composer.addPass(new RenderPass(this.scene, this.camera));
-    this.bloom = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.32, 0.22, 1.12);
+    this.bloom = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.34, 0.24, 1.05);
     this.composer.addPass(this.bloom);
+    this.grade = new ShaderPass(GRADE_SHADER);
+    this.composer.addPass(this.grade);
     this.composer.addPass(new OutputPass());
-    if (coarse) {
-      this.tier = 1;
-      this.particleCap = 180;
-      this.bloom.strength = 0.28;
-      this.bloom.threshold = 1.12;
-    }
+    this.setQuality(coarse ? 'low' : 'high');
     window.addEventListener('resize', () => this.resize());
+  }
+
+  setQuality(level: 'high' | 'low') {
+    this.qualityLow = level === 'low';
+    this.shaft.visible = !this.qualityLow;
+    this.arches.visible = !this.qualityLow;
+    this.grade.enabled = !this.qualityLow;
+    if (this.qualityLow) {
+      this.tier = Math.max(this.tier, 1);
+      this.particleCap = Math.min(this.particleCap, 160);
+      this.bloom.strength = 0.24;
+      this.bloom.threshold = 1.05;
+      this.renderer.setPixelRatio(1);
+      this.composer.setPixelRatio(1);
+    } else if (this.tier === 0) {
+      this.particleCap = 420;
+      this.bloom.strength = 0.34;
+      this.bloom.threshold = 1.05;
+      const ratio = Math.min(window.devicePixelRatio || 1, 1.6);
+      this.renderer.setPixelRatio(ratio);
+      this.composer.setPixelRatio(ratio);
+    }
   }
 
   resize() {
@@ -604,15 +792,17 @@ export class GameView {
   burst(ev: FX) {
     if (ev.t === 'hit' && ev.target === 'enemy') {
       const hex = ev.crit ? '#fff6d8' : ev.heavy ? '#ffe0a8' : '#ffd7a1';
-      this.spray(ev.x, 0.7, ev.z, ev.quiet ? 3 : ev.crit ? 24 : ev.heavy ? 18 : 12, ev.heavy ? 5.2 : 3.1, hex, 0.42);
-      if (!ev.quiet && (ev.heavy || ev.crit)) this.shock(ev.x, ev.z, hex, ev.heavy ? 1.35 : 1);
+      this.spray(ev.x, 0.7, ev.z, ev.quiet ? 3 : ev.crit ? 28 : ev.heavy ? 20 : 14, ev.heavy ? 6.2 : 3.4, hex, 0.48);
+      if (!ev.quiet) this.shock(ev.x, ev.z, hex, ev.heavy ? 1.45 : ev.crit ? 1.1 : 0.55);
+      if (ev.heavy || ev.crit) this.fovKick = Math.max(this.fovKick, ev.heavy ? 4.2 : 2.4);
     } else if (ev.t === 'hit' && ev.target === 'player') {
       this.spray(ev.x, 0.7, ev.z, 16, 3.6, '#ff5a42', 0.4);
       this.shock(ev.x, ev.z, '#ff6a4a', 0.7);
     } else if (ev.t === 'kill') {
       const hex = ev.kind === 'boss' ? '#ffe1b0' : '#ff7a55';
-      this.spray(ev.x, 0.8, ev.z, ev.kind === 'boss' ? 48 : 26, 5.4, hex, 0.75);
-      this.shock(ev.x, ev.z, hex, ev.kind === 'boss' ? 1.8 : 1.15);
+      this.spray(ev.x, 0.8, ev.z, ev.kind === 'boss' ? 56 : 30, 6.2, hex, 0.85);
+      this.shock(ev.x, ev.z, hex, ev.kind === 'boss' ? 2.2 : 1.2);
+      this.fovKick = Math.max(this.fovKick, ev.kind === 'boss' ? 7 : 3);
     } else if (ev.t === 'dash') {
       this.spray(ev.x, 0.4, ev.z, 8, 1.4, '#9af4ff', 0.28);
     } else if (ev.t === 'boom') {
@@ -626,7 +816,9 @@ export class GameView {
       this.shock(ev.x, ev.z, '#fff1c4', 0.45);
     } else if (ev.t === 'swing') {
       this.spawnSlash(ev.x, ev.z, ev.ang, ev.r, ev.arc, TINTS[ev.color]);
-      this.spark(ev.x + Math.cos(ev.ang) * ev.r * 0.6, 0.55, ev.z + Math.sin(ev.ang) * ev.r * 0.6, 0, 0.3, 0, 0.18, 12, TINTS[ev.color]);
+      this.spawnSlash(ev.x, ev.z, ev.ang, ev.r * 1.22, ev.arc * 1.2, TINTS[ev.color]);
+      this.shock(ev.x + Math.cos(ev.ang) * ev.r * 0.45, ev.z + Math.sin(ev.ang) * ev.r * 0.45, TINTS[ev.color], 0.42);
+      this.spark(ev.x + Math.cos(ev.ang) * ev.r * 0.6, 0.55, ev.z + Math.sin(ev.ang) * ev.r * 0.6, 0, 0.3, 0, 0.22, 16, TINTS[ev.color]);
     } else if (ev.t === 'link') {
       for (let i = 0; i <= 4; i++) {
         const k = i / 4;
@@ -665,8 +857,17 @@ export class GameView {
     for (const tint of this.bloom.bloomTintColors) {
       tint.set(0.72 + this.moodTint.r * 0.28, 0.72 + this.moodTint.g * 0.28, 0.72 + this.moodTint.b * 0.28);
     }
+    timeU.value = elapsed;
     this.skyMat.uniforms.uTime.value = elapsed;
     this.floorMat.uniforms.uTime.value = elapsed;
+    const bossAlive = !!sim?.enemies.some((e) => e.kind === 'boss' && !e.dead && e.dying <= 0);
+    if (bossAlive && !this.bossSeen) {
+      this.bossSeen = true;
+      this.camPos.y += 8;
+      this.camPos.z += 6;
+      this.fovKick = Math.max(this.fovKick, 8);
+    }
+    if (!bossAlive) this.bossSeen = false;
     const targetR = sim ? sim.arenaR : 13.6;
     this.arenaShown += (targetR - this.arenaShown) * (1 - Math.exp(-3 * dt));
     this.floorMat.uniforms.uRadius.value = this.arenaShown;
@@ -679,31 +880,22 @@ export class GameView {
 
     const shake = sim ? sim.shake * sim.shake * this.shakeGain * (this.reduceMotion ? 0.2 : 1) : 0;
     if (!sim) {
-      this.focus.set(Math.sin(elapsed * 0.18) * 0.6, 0, Math.cos(elapsed * 0.14) * 0.35);
-      this.player.position.set(0, 0.18 + Math.sin(elapsed * 1.4) * 0.08, 0);
-      this.player.rotation.y = elapsed * 0.28;
-      this.sword.rotation.z = Math.sin(elapsed * 0.9) * 0.25;
+      this.focus.set(Math.sin(elapsed * 0.18) * 0.8, 0, Math.cos(elapsed * 0.14) * 0.4);
+      this.player.position.set(0, 0.22 + Math.sin(elapsed * 1.4) * 0.1, 0);
+      this.player.rotation.y = elapsed * 0.22;
+      this.player.scale.setScalar(1.28);
+      this.poseFigure(elapsed, null);
       this.playerMat.uniforms.uHurt.value = 0;
       this.playerMat.uniforms.uEmpower.value = 0;
     } else {
       const p = sim.player;
-      this.focus.set(p.x, 0, p.z);
-      this.player.position.set(p.x, p.dashT > 0 ? 0.32 : 0.14 + Math.sin(elapsed * 2.4) * 0.035, p.z);
+      this.focus.set(p.x + Math.cos(p.facing) * 0.85, 0, p.z + Math.sin(p.facing) * 0.85);
+      this.player.position.set(p.x, p.dashT > 0 ? 0.36 : 0.16 + Math.sin(elapsed * 2.4) * 0.04, p.z);
       this.player.rotation.y = -p.facing;
+      this.player.scale.setScalar(1);
       this.playerMat.uniforms.uHurt.value = p.hurt > 0 ? 1 : 0;
       this.playerMat.uniforms.uEmpower.value = p.empowerT > 0 ? 1 : 0;
-      if (p.swingT > 0 && p.swingDur > 0) {
-        const u = 1 - p.swingT / p.swingDur;
-        const dir = p.swingStep % 2 === 0 ? 1 : -1;
-        this.sword.rotation.y = dir * (-1.2 + u * 2.4);
-        this.sword.rotation.z = 0;
-      } else if (p.heavyWind > 0) {
-        this.sword.rotation.y = -0.2;
-        this.sword.rotation.z = -0.9;
-      } else {
-        this.sword.rotation.y = 0.4;
-        this.sword.rotation.z = Math.sin(elapsed * 1.6) * 0.08;
-      }
+      this.poseFigure(elapsed, p);
       const charge = p.heavyWind > 0 ? 1 - p.heavyWind / 0.32 : 0;
       this.charge.visible = charge > 0.02;
       this.charge.scale.setScalar(0.55 + charge * 2.1);
@@ -713,17 +905,28 @@ export class GameView {
         this.spark(p.x, 0.35, p.z, 0, 0.25, 0, 0.28, 6, tint);
       }
     }
+    this.shadow.position.set(this.player.position.x, 0.03, this.player.position.z);
+    this.shadow.scale.setScalar(this.player.scale.x * (0.85 + Math.sin(elapsed * 2) * 0.04));
 
+    const bossLift = bossAlive ? 3.4 : 0;
     const desired = new THREE.Vector3(
       this.focus.x + Math.sin(elapsed * 42) * shake * 0.42,
-      sim ? 16.2 : 13.2,
-      this.focus.z + (sim ? 11.4 : 14.2) + Math.cos(elapsed * 36) * shake * 0.42,
+      (sim ? 15.2 : 9.6) + bossLift,
+      this.focus.z + (sim ? 10.8 : 12.8) + bossLift * 0.85 + Math.cos(elapsed * 36) * shake * 0.42,
     );
     const damp = 1 - Math.exp(-4.2 * dt);
     this.camPos.lerp(desired, damp);
     this.look.lerp(this.focus, 1 - Math.exp(-6 * dt));
     this.camera.position.copy(this.camPos);
-    this.camera.lookAt(this.look.x, 0.4, this.look.z);
+    this.camera.lookAt(this.look.x, sim ? 0.55 : 0.85, this.look.z);
+    const fov = (sim ? 36 : 32) + this.fovKick;
+    if (Math.abs(this.camera.fov - fov) > 0.04) {
+      this.camera.fov = fov;
+      this.camera.updateProjectionMatrix();
+    }
+    this.fovKick *= Math.exp(-3.2 * dt);
+    const punch = this.grade.uniforms.uPunch;
+    if (punch) punch.value = Math.min(1, this.fovKick / 7 + (sim?.player.hurt ?? 0));
 
     this.shards.forEach((mesh, i) => {
       const a = elapsed * (0.9 + i * 0.35) + i * 2.1;
@@ -744,6 +947,51 @@ export class GameView {
     this.syncLock(sim, elapsed);
     if (this.direct) this.renderer.render(this.scene, this.camera);
     else this.composer.render();
+  }
+
+  private poseFigure(elapsed: number, p: Sim['player'] | null) {
+    const idle = Math.sin(elapsed * 1.8);
+    if (!p) {
+      this.body.rotation.set(0.08, 0, idle * 0.05);
+      this.body.scale.set(1, 1 + idle * 0.03, 1);
+      this.weaponPivot.rotation.set(0, 0.45 + idle * 0.12, Math.sin(elapsed * 0.9) * 0.2);
+      this.cape.rotation.x = 0.65 + idle * 0.12;
+      return;
+    }
+    if (p.swingT > 0 && p.swingDur > 0) {
+      const u = 1 - p.swingT / p.swingDur;
+      const dir = p.swingStep % 2 === 0 ? 1 : -1;
+      const wind = u < 0.22 ? u / 0.22 : 1;
+      const strike = u < 0.22 ? -1.5 * wind : -1.5 + ((u - 0.22) / 0.78) * 3.1;
+      this.weaponPivot.rotation.set(0, dir * strike, u < 0.22 ? -0.55 : 0.2);
+      this.body.rotation.set(0, dir * strike * 0.18, 0);
+      this.body.scale.set(1 + (u < 0.22 ? 0.08 : 0), 1 - (u < 0.22 ? 0.1 : 0), 1);
+      this.cape.rotation.x = 0.4 + u * 0.5;
+    } else if (p.heavyWind > 0) {
+      const w = 1 - p.heavyWind / 0.32;
+      this.weaponPivot.rotation.set(0, -1.7 * w, -0.95 * w);
+      this.body.rotation.set(-0.2 * w, -0.4 * w, 0);
+      this.body.scale.set(1 + w * 0.1, 1 - w * 0.14, 1 + w * 0.1);
+      this.cape.rotation.x = 0.3;
+    } else if (p.lungeT > 0) {
+      this.body.rotation.set(0.7, 0, 0);
+      this.weaponPivot.rotation.set(0, 0.2, -0.4);
+      this.body.scale.set(1, 1, 1.15);
+      this.cape.rotation.x = 1.2;
+    } else if (p.dashT > 0) {
+      this.body.rotation.set(0.55, 0, 0);
+      this.weaponPivot.rotation.set(0, 0.2, 0);
+      this.body.scale.set(1, 0.92, 1.08);
+      this.cape.rotation.x = 1.15;
+    } else {
+      this.body.rotation.set(idle * 0.04, 0, idle * 0.05);
+      this.body.scale.set(1, 1 + idle * 0.035, 1);
+      this.weaponPivot.rotation.set(0, 0.42 + Math.sin(elapsed * 1.5) * 0.06, 0);
+      this.cape.rotation.x = 0.5 + idle * 0.1;
+    }
+    this.cape.children.forEach((rib, i) => {
+      rib.rotation.z = Math.sin(elapsed * 3 + i) * 0.08;
+    });
   }
 
   private syncGhosts(dt: number) {
@@ -791,10 +1039,14 @@ export class GameView {
           this.scene.add(view.group);
         }
         const die = e.dying > 0 ? Math.max(0.02, e.dying / (e.kind === 'boss' ? 0.9 : 0.32)) : 1;
-        view.group.position.set(e.x, (e.dying > 0 ? (1 - die) * 0.9 : Math.sin(elapsed * 2 + e.id) * 0.05), e.z);
-        view.group.rotation.y = -e.facing;
+        view.group.position.set(e.x, (e.dying > 0 ? (1 - die) * 1.4 : 0.02 + Math.sin(elapsed * 2 + e.id) * 0.06), e.z);
+        view.group.rotation.y = -e.facing + (e.hurt > 0 ? e.hurt * 0.6 : 0);
         const punch = e.hurt > 0 ? 1 + e.hurt * 1.6 : 1;
         view.group.scale.setScalar(die * (e.elite ? 1.12 : 1) * punch);
+        const orbit = view.group.getObjectByName('orbit');
+        if (orbit) orbit.rotation.y = elapsed * (e.kind === 'boss' ? 0.7 : 1.8);
+        const crest = view.group.getObjectByName('crest');
+        if (crest) crest.position.y = (crest.userData.baseY as number) + Math.sin(elapsed * 2.4 + e.id) * 0.06;
         view.mat.uniforms.uHurt.value = Math.min(1, e.hurt * 6.5);
         const ratio = Math.max(0.001, e.hp / e.maxHp);
         view.fill.scale.x = ratio;
@@ -818,30 +1070,6 @@ export class GameView {
     const pal = ENEMY_COLOR[e.kind as EnemyKind];
     const mat = crystalMaterial(e.elite ? '#3a2a12' : pal[0], e.elite ? '#ffe3ae' : pal[1]);
     const group = new THREE.Group();
-    let mesh: THREE.Mesh;
-    if (e.kind === 'dart') {
-      mesh = new THREE.Mesh(this.geo.cone, mat);
-      mesh.rotation.z = -Math.PI / 2;
-      mesh.scale.set(1.05, 0.8, 0.8);
-    } else if (e.kind === 'spire') {
-      mesh = new THREE.Mesh(this.geo.oct, mat);
-      mesh.scale.set(0.7, 1.8, 0.7);
-    } else if (e.kind === 'wisp') {
-      mesh = new THREE.Mesh(this.geo.tetra, mat);
-      mesh.scale.setScalar(0.7);
-    } else if (e.kind === 'warden') {
-      mesh = new THREE.Mesh(this.geo.dodec, mat);
-    } else if (e.kind === 'boss') {
-      mesh = new THREE.Mesh(this.geo.ico, mat);
-      mesh.scale.setScalar(2.15);
-    } else if (e.kind === 'aegis') {
-      mesh = new THREE.Mesh(this.geo.ico, mat);
-      mesh.scale.setScalar(1.25);
-    } else {
-      mesh = new THREE.Mesh(this.geo.ico, mat);
-      mesh.scale.setScalar(0.85);
-    }
-    group.add(mesh);
     const coreMat = new THREE.MeshBasicMaterial({
       color: e.elite ? 0xffe3ae : pal[1],
       transparent: true,
@@ -849,37 +1077,151 @@ export class GameView {
       depthWrite: false,
     });
     const core = new THREE.Mesh(this.geo.oct, coreMat);
-    core.scale.setScalar(e.kind === 'boss' ? 0.95 : e.kind === 'warden' ? 0.5 : 0.32);
+    if (e.kind === 'dart') {
+      const needle = new THREE.Mesh(this.geo.cone, mat);
+      needle.rotation.z = -Math.PI / 2;
+      needle.scale.set(1.7, 0.42, 0.42);
+      const fin = new THREE.Mesh(flatGeometry(new THREE.BoxGeometry(0.36, 0.06, 0.42)), mat);
+      fin.position.set(-0.15, 0, 0);
+      const fin2 = fin.clone();
+      fin2.rotation.x = Math.PI / 2;
+      group.add(needle, fin, fin2);
+      core.scale.setScalar(0.22);
+      core.position.x = 0.55;
+    } else if (e.kind === 'spire') {
+      const base = new THREE.Mesh(this.geo.oct, mat);
+      base.scale.set(0.72, 1.05, 0.72);
+      base.position.y = 0.45;
+      const mid = new THREE.Mesh(this.geo.oct, mat);
+      mid.scale.set(0.46, 0.85, 0.46);
+      mid.position.y = 1.35;
+      const tip = new THREE.Mesh(this.geo.oct, mat);
+      tip.scale.set(0.24, 0.55, 0.24);
+      tip.position.y = 2.05;
+      tip.name = 'crest';
+      tip.userData.baseY = 2.05;
+      const eye = new THREE.Mesh(this.geo.oct, coreMat);
+      eye.scale.setScalar(0.16);
+      eye.position.set(0.28, 1.15, 0);
+      group.add(base, mid, tip, eye);
+      core.scale.setScalar(0.2);
+      core.position.y = 0.7;
+    } else if (e.kind === 'wisp') {
+      const body = new THREE.Mesh(this.geo.tetra, mat);
+      body.scale.setScalar(0.72);
+      const orbit = new THREE.Group();
+      orbit.name = 'orbit';
+      for (let i = 0; i < 3; i++) {
+        const bit = new THREE.Mesh(this.geo.tetra, mat);
+        bit.scale.setScalar(0.28);
+        const a = (i / 3) * Math.PI * 2;
+        bit.position.set(Math.cos(a) * 0.55, 0.1, Math.sin(a) * 0.55);
+        orbit.add(bit);
+      }
+      group.add(body, orbit);
+      core.scale.setScalar(0.4);
+    } else if (e.kind === 'warden') {
+      const body = new THREE.Mesh(this.geo.dodec, mat);
+      body.scale.set(1.05, 1.25, 0.85);
+      body.position.y = 0.35;
+      const shoulder = flatGeometry(new THREE.BoxGeometry(0.42, 0.16, 0.28));
+      const s1 = new THREE.Mesh(shoulder, mat);
+      s1.position.set(0.55, 0.72, 0);
+      const s2 = new THREE.Mesh(shoulder, mat);
+      s2.position.set(-0.55, 0.72, 0);
+      const crest = new THREE.Mesh(this.geo.cone, mat);
+      crest.scale.set(0.28, 0.7, 0.28);
+      crest.position.y = 1.35;
+      crest.name = 'crest';
+      crest.userData.baseY = 1.35;
+      group.add(body, s1, s2, crest);
+      core.scale.setScalar(0.34);
+      core.position.y = 0.55;
+    } else if (e.kind === 'boss') {
+      const body = new THREE.Mesh(this.geo.ico, mat);
+      body.scale.setScalar(2.35);
+      body.position.y = 0.7;
+      const crown = new THREE.Group();
+      crown.name = 'orbit';
+      for (let i = 0; i < 8; i++) {
+        const spike = new THREE.Mesh(this.geo.cone, mat);
+        spike.scale.set(0.28, 1.15, 0.28);
+        const a = (i / 8) * Math.PI * 2;
+        spike.position.set(Math.cos(a) * 1.55, 1.7, Math.sin(a) * 1.55);
+        spike.lookAt(0, 3.2, 0);
+        crown.add(spike);
+      }
+      group.add(body, crown);
+      core.scale.setScalar(0.85);
+      core.position.y = 0.85;
+    } else if (e.kind === 'aegis') {
+      const body = new THREE.Mesh(this.geo.ico, mat);
+      body.scale.set(1.15, 1.35, 0.9);
+      body.position.y = 0.25;
+      const plate = new THREE.Mesh(flatGeometry(new THREE.BoxGeometry(0.16, 1.15, 0.95)), mat);
+      plate.position.set(0.72, 0.45, 0);
+      group.add(body, plate);
+      core.scale.setScalar(0.28);
+      core.position.y = 0.45;
+    } else {
+      const body = new THREE.Mesh(this.geo.ico, mat);
+      body.scale.setScalar(0.72);
+      const orbit = new THREE.Group();
+      orbit.name = 'orbit';
+      for (let i = 0; i < 2; i++) {
+        const bit = new THREE.Mesh(this.geo.tetra, mat);
+        bit.scale.setScalar(0.32);
+        bit.position.set(i === 0 ? 0.48 : -0.42, 0.12, i === 0 ? 0.1 : -0.16);
+        orbit.add(bit);
+      }
+      group.add(body, orbit);
+      core.scale.setScalar(0.26);
+    }
     group.add(core);
+    const shade = new THREE.Mesh(
+      new THREE.CircleGeometry(e.kind === 'boss' ? 1.8 : 0.55, 16),
+      new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.35, depthWrite: false }),
+    );
+    shade.rotation.x = -Math.PI / 2;
+    shade.position.y = 0.02;
+    group.add(shade);
     const bars = new THREE.Group();
     const bg = new THREE.Mesh(this.geo.bar, new THREE.MeshBasicMaterial({ color: 0x140c10 }));
     const fill = new THREE.Mesh(this.geo.bar, new THREE.MeshBasicMaterial({ color: e.elite ? 0xffd58a : 0xff6a4a }));
-    bars.position.y = e.r * 2.2 + 0.45;
+    const tall = e.kind === 'spire' ? 2.4 : e.kind === 'boss' ? 2.2 : e.kind === 'warden' ? 1.1 : 0;
+    bars.position.y = e.r * 2.2 + 0.55 + tall;
     bars.add(bg, fill);
     group.add(bars);
     let shield: THREE.Object3D | undefined;
     let eclipse: THREE.Object3D | undefined;
     if (e.kind === 'aegis') {
       shield = new THREE.Mesh(
-        new THREE.SphereGeometry(0.78, 16, 10, -0.2, Math.PI * 0.72),
+        new THREE.SphereGeometry(0.95, 16, 10, -0.15, Math.PI * 0.7),
         new THREE.MeshBasicMaterial({
           color: 0xffc7a4,
           transparent: true,
-          opacity: 0.28,
+          opacity: 0.32,
           side: THREE.DoubleSide,
           depthWrite: false,
         }),
       );
-      shield.position.x = 0.25;
+      shield.position.set(0.55, 0.4, 0);
       group.add(shield);
     }
     if (e.kind === 'boss') {
       eclipse = new THREE.Mesh(
-        new THREE.TorusGeometry(1.7, 0.03, 8, 48),
+        new THREE.TorusGeometry(2.35, 0.045, 8, 64),
         new THREE.MeshBasicMaterial({ color: 0xffd7a1 }),
       );
-      eclipse.rotation.x = Math.PI / 2.4;
-      group.add(eclipse);
+      eclipse.rotation.x = Math.PI / 2.15;
+      eclipse.position.y = 0.85;
+      const ring = new THREE.Mesh(
+        new THREE.TorusGeometry(1.7, 0.03, 8, 48),
+        new THREE.MeshBasicMaterial({ color: 0xfff1d2 }),
+      );
+      ring.rotation.x = Math.PI / 2;
+      ring.position.y = 2.15;
+      group.add(eclipse, ring);
     }
     return { group, mat, fill, bars, shield, eclipse, coreMat };
   }
@@ -1091,8 +1433,8 @@ export class GameView {
   private spawnSlash(x: number, z: number, ang: number, r: number, arc: number, color: string) {
     let slot = this.slashes[0];
     for (const item of this.slashes) if (item.life < slot.life) slot = item;
-    slot.life = 0.16;
-    slot.max = 0.16;
+    slot.life = 0.32;
+    slot.max = 0.32;
     slot.mesh.visible = true;
     slot.mesh.position.set(x, 0.14, z);
     slot.mesh.rotation.set(-Math.PI / 2, 0, -ang);

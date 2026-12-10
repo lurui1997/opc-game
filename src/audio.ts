@@ -10,7 +10,9 @@ export class AudioBus {
   private filter: BiquadFilterNode | null = null;
   private noise: AudioBuffer | null = null;
   private nextNote = 0;
+  private nextBeat = 0;
   private step = 0;
+  private beat = 0;
   private lastHit = 0;
   muted = false;
   private started = false;
@@ -60,8 +62,16 @@ export class AudioBus {
   update(combo: number, ducked: boolean) {
     if (!this.ctx || !this.filter || !this.music || !this.started) return;
     const now = this.ctx.currentTime;
-    this.filter.frequency.setTargetAtTime(360 + Math.min(combo, 24) * 28, now, 0.25);
-    this.music.gain.setTargetAtTime(ducked ? 0.35 : 0.9, now, 0.2);
+    const lfo = 0.5 + 0.5 * Math.sin(now * 0.37);
+    this.filter.frequency.setTargetAtTime((420 + Math.min(combo, 24) * 32) * (0.75 + lfo * 0.55), now, 0.2);
+    this.music.gain.setTargetAtTime(ducked ? 0.28 : 0.85, now, 0.2);
+    if (now >= this.nextBeat) {
+      this.beat += 1;
+      const accent = this.beat % 4 === 0;
+      this.tone(accent ? 52 : 68, accent ? 0.12 : 0.06, 'sine', ducked ? 0.02 : accent ? 0.055 : 0.032, -20);
+      if (this.beat % 2 === 0) this.hat(ducked ? 0.008 : 0.016);
+      this.nextBeat = now + (combo > 8 ? 0.38 : 0.48);
+    }
     if (now < this.nextNote) return;
     this.step = (this.step + (Math.random() < 0.55 ? 1 : NOTES.length - 1)) % NOTES.length;
     const freq = NOTES[this.step] * (Math.random() < 0.25 ? 2 : 1);
@@ -79,15 +89,21 @@ export class AudioBus {
       } else {
         if (this.ctx.currentTime - this.lastHit < 0.035) return;
         this.lastHit = this.ctx.currentTime;
-        this.tone(ev.heavy ? 86 : 132, ev.heavy ? 0.09 : 0.05, 'sine', ev.heavy ? 0.1 : 0.055, -48);
-        this.tone(ev.crit ? 860 : 300 + Math.random() * 160, ev.heavy ? 0.08 : 0.045, 'square', ev.crit ? 0.05 : 0.032, ev.crit ? 260 : 70);
-        this.hiss(ev.heavy ? 0.09 : 0.04, ev.heavy ? 0.07 : 0.04);
+        this.tone(ev.heavy ? 72 : 98, ev.heavy ? 0.11 : 0.06, 'sine', ev.heavy ? 0.12 : 0.07, -36);
+        this.tone(ev.crit ? 880 : 320 + Math.random() * 140, ev.heavy ? 0.09 : 0.05, 'triangle', ev.crit ? 0.055 : 0.034, ev.crit ? 280 : 90);
+        this.click(ev.heavy ? 0.05 : 0.028);
+        this.hiss(ev.heavy ? 0.1 : 0.045, ev.heavy ? 0.06 : 0.035);
       }
     } else if (ev.t === 'hurt') {
       this.tone(64, 0.22, 'triangle', 0.08, -36);
       this.hiss(0.1, 0.04);
-    } else if (ev.t === 'dash') this.hiss(0.12, 0.05);
-    else if (ev.t === 'perfect') {
+    } else if (ev.t === 'dash') {
+      this.hiss(0.14, 0.06);
+      this.tone(240, 0.1, 'sine', 0.03, 180);
+    } else if (ev.t === 'swing') {
+      this.hiss(0.1, 0.05);
+      this.tone(160, 0.08, 'sine', 0.028, 260);
+    } else if (ev.t === 'perfect') {
       this.tone(880, 0.1, 'sine', 0.045, 240);
       this.tone(1320, 0.14, 'sine', 0.03, 80);
       this.tone(1760, 0.16, 'sine', 0.018, 0);
@@ -142,6 +158,42 @@ export class AudioBus {
     g.connect(this.sfx);
     osc.start(t);
     osc.stop(t + dur + 0.02);
+  }
+
+  private click(gain: number) {
+    if (!this.ctx || !this.sfx || !this.noise || this.muted) return;
+    const t = this.ctx.currentTime;
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noise;
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'highpass';
+    filter.frequency.value = 2800;
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(gain, t);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.03);
+    src.connect(filter);
+    filter.connect(g);
+    g.connect(this.sfx);
+    src.start(t);
+    src.stop(t + 0.04);
+  }
+
+  private hat(gain: number) {
+    if (!this.ctx || !this.music || !this.noise || this.muted) return;
+    const t = this.ctx.currentTime;
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noise;
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'highpass';
+    filter.frequency.value = 5000;
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(gain, t);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.04);
+    src.connect(filter);
+    filter.connect(g);
+    g.connect(this.music);
+    src.start(t);
+    src.stop(t + 0.05);
   }
 
   private hiss(dur: number, gain: number) {

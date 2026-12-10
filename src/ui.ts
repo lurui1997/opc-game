@@ -1,7 +1,7 @@
 import { ASPECTS, BESTIARY, CONTROLS, RINGS, offerCopy, type AspectId } from './content.ts';
 import type { Mode, Sim } from './sim.ts';
 import { grade } from './sim.ts';
-import type { Save, ShakeLevel } from './save.ts';
+import type { QualityLevel, Save, ShakeLevel } from './save.ts';
 
 export type Screen = 'title' | 'help' | 'aspect' | 'play' | 'pause' | 'upgrade' | 'result' | 'fail';
 
@@ -12,6 +12,7 @@ export interface UIHandlers {
   title: () => void;
   sound: () => void;
   shake: () => void;
+  quality: () => void;
 }
 
 interface SyncOpts {
@@ -80,6 +81,7 @@ export class GameUI {
     this.el<HTMLElement>('#touch').classList.toggle('is-on', opts.touch && this.screen === 'play');
     this.paintSound(opts.sound);
     this.paintShake(save.shake);
+    this.paintQuality(save.quality);
     if (this.screen === 'title') {
       const descent = save.bestDescent > 0 ? `坠环 ${save.bestDescent}` : '坠环尚无记录';
       const abyss = save.bestAbyss > 0 ? `深渊 ${save.bestAbyss}` : '深渊尚无记录';
@@ -233,6 +235,14 @@ export class GameUI {
     });
   }
 
+  private paintQuality(level: QualityLevel) {
+    const label = level === 'low' ? '画质 省' : '画质 高';
+    this.root.querySelectorAll<HTMLElement>('[data-quality]').forEach((el) => {
+      el.textContent = label;
+      el.setAttribute('aria-pressed', level === 'high' ? 'true' : 'false');
+    });
+  }
+
   private paintSound(on: boolean) {
     const label = on ? '声音 开' : '声音 关';
     this.root.querySelectorAll<HTMLElement>('[data-sound]').forEach((el) => {
@@ -264,6 +274,9 @@ export class GameUI {
     });
     this.root.querySelectorAll('[data-shake]').forEach((el) => {
       el.addEventListener('click', () => this.handlers.shake());
+    });
+    this.root.querySelectorAll('[data-quality]').forEach((el) => {
+      el.addEventListener('click', () => this.handlers.quality());
     });
   }
 
@@ -312,6 +325,7 @@ function markup(): string {
         <button id="btn-pause" type="button">暂停</button>
         <button type="button" data-sound>声音 开</button>
         <button type="button" data-shake>震动 轻</button>
+        <button type="button" data-quality>画质 高</button>
       </div>
       <div id="combo" hidden><span>连击</span><b id="combo-num">0</b></div>
       <div id="skills">
@@ -347,6 +361,7 @@ function markup(): string {
       <footer class="title-foot">
         <span>键盘 · 鼠标 · 触屏 · 手柄</span>
         <button type="button" data-shake>震动 轻</button>
+        <button type="button" data-quality>画质 高</button>
         <button type="button" data-sound>声音 开</button>
       </footer>
     </section>
@@ -354,7 +369,7 @@ function markup(): string {
       <div class="panel prose">
         <p class="eyebrow"><span>说明</span></p>
         <h2>怎么战斗</h2>
-        <p>俯视操作。不按住鼠标时，攻击自动朝向最近的敌人，脚下会亮起一圈锁定。松开鼠标后立刻回到自动锁定，光标停在画面上也不会抢走方向。没有敌人时朝移动方向出招。左下角的斩、重、冲、技和键盘相同。触屏上的攻击键同样自动锁定，右摇杆可以手动瞄准。冲刺全程无敌。若在攻击命中的那一瞬间冲刺，会进入短暂慢动作。学会「顺流」之后，这次闪避还会强化下一次攻击。震动分关、轻、浓，可在标题或暂停里改。系统开启减少动态效果时会再减弱。</p>
+        <p>俯视操作。不按住鼠标时，攻击自动朝向最近的敌人，脚下会亮起一圈锁定。松开鼠标后立刻回到自动锁定，光标停在画面上也不会抢走方向。没有敌人时朝移动方向出招。左下角的斩、重、冲、技和键盘相同。触屏上的攻击键同样自动锁定，右摇杆可以手动瞄准。冲刺全程无敌。若在攻击命中的那一瞬间冲刺，会进入短暂慢动作。学会「顺流」之后，这次闪避还会强化下一次攻击。震动分关、轻、浓，画质分高、省，都可在标题或暂停里改。省画质会关掉光柱、石拱和调色。系统开启减少动态效果时会再减弱。</p>
         <div class="table">${controls}</div>
         <h3>环上的东西</h3>
         <ul class="bestiary">${bestiary}</ul>
@@ -378,6 +393,7 @@ function markup(): string {
           <button id="resume" class="primary" type="button">继续</button>
           <button id="pause-help" type="button">战斗说明</button>
           <button type="button" data-shake>震动 轻</button>
+          <button type="button" data-quality>画质 高</button>
           <button id="quit" class="ghost" type="button">结束本局</button>
         </div>
       </div>

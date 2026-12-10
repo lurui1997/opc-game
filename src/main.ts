@@ -53,8 +53,10 @@ const ui = new GameUI(root, {
   },
   sound: () => toggleSound(),
   shake: () => toggleShake(),
+  quality: () => toggleQuality(),
 });
 view?.setShake(save.shake);
+view?.setQuality(save.quality);
 input.bindTouch(root);
 
 if (!view) ui.show('fail');
@@ -139,6 +141,14 @@ function toggleShake() {
   save = { ...save, shake: next };
   writeSave(save);
   view?.setShake(next);
+  audio.ui();
+}
+
+function toggleQuality() {
+  const next = save.quality === 'high' ? 'low' : 'high';
+  save = { ...save, quality: next };
+  writeSave(save);
+  view?.setQuality(next);
   audio.ui();
 }
 

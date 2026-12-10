@@ -3,6 +3,7 @@ import type { Sim } from './sim.ts';
 const KEY = 'lumenfall.v1';
 
 export type ShakeLevel = 'off' | 'soft' | 'full';
+export type QualityLevel = 'high' | 'low';
 
 export interface Save {
   bestDescent: number;
@@ -12,10 +13,11 @@ export interface Save {
   bestCombo: number;
   sound: boolean;
   shake: ShakeLevel;
+  quality: QualityLevel;
 }
 
 export function emptySave(): Save {
-  return { bestDescent: 0, bestAbyss: 0, runs: 0, wins: 0, bestCombo: 0, sound: true, shake: 'soft' };
+  return { bestDescent: 0, bestAbyss: 0, runs: 0, wins: 0, bestCombo: 0, sound: true, shake: 'soft', quality: 'high' };
 }
 
 export function loadSave(): Save {
@@ -24,7 +26,9 @@ export function loadSave(): Save {
     if (!raw) return emptySave();
     const parsed = JSON.parse(raw) as Partial<Save>;
     const shake = parsed.shake === 'off' || parsed.shake === 'full' ? parsed.shake : 'soft';
-    return { ...emptySave(), ...parsed, sound: parsed.sound !== false, shake };
+    const coarse = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+    const quality = parsed.quality === 'high' || parsed.quality === 'low' ? parsed.quality : (coarse ? 'low' : 'high');
+    return { ...emptySave(), ...parsed, sound: parsed.sound !== false, shake, quality };
   } catch {
     return emptySave();
   }

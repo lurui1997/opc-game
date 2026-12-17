@@ -91,6 +91,9 @@ export class InputController {
     this.bindTap(root.querySelector('#cd-ability'), () => {
       this.abilityLatch = true;
     });
+    this.bindTap(root.querySelector('#cd-ult'), () => {
+      this.abilityLatch = true;
+    });
     this.bindTap(root.querySelector('#btn-heavy'), () => {
       this.heavyLatch = true;
     });
@@ -98,6 +101,9 @@ export class InputController {
       this.dashLatch = true;
     });
     this.bindTap(root.querySelector('#btn-ability'), () => {
+      this.abilityLatch = true;
+    });
+    this.bindTap(root.querySelector('#btn-ult'), () => {
       this.abilityLatch = true;
     });
     this.bindTap(root.querySelector('#btn-aspect'), () => {
@@ -175,11 +181,6 @@ export class InputController {
     if (e.code === 'Space' || e.code === 'ShiftLeft' || e.code === 'ShiftRight') this.dashLatch = true;
     if (e.code === 'KeyK' || e.code === 'KeyX') this.heavyLatch = true;
     if (e.code === 'KeyQ') this.abilityLatch = true;
-    if (e.code === 'KeyE') this.aspectLatch = 3;
-    if (e.code === 'Tab') {
-      e.preventDefault();
-      this.aspectLatch = 3;
-    }
     if (e.code === 'Escape') this.hooks.onPause();
     if (e.code === 'KeyM') this.hooks.onMute();
     if (e.code === 'Digit1') this.hooks.onDigit(0);
@@ -201,7 +202,7 @@ export class InputController {
     if (e.pointerType !== 'mouse' || onUi) return;
     this.pointerX = e.clientX;
     this.pointerY = e.clientY;
-    if (e.button === 2) this.heavyLatch = true;
+    if (e.button === 2) this.dashLatch = true;
   }
 
   private onPointerUp(e: PointerEvent) {
@@ -266,7 +267,7 @@ export class InputController {
     if (edge(1)) this.dashLatch = true;
     if (edge(2)) this.abilityLatch = true;
     if (edge(3)) this.heavyLatch = true;
-    if (edge(4)) this.aspectLatch = 3;
+    if (edge(4)) this.dashLatch = true;
     if (edge(9)) this.hooks.onPause();
   }
 

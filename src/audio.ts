@@ -14,6 +14,7 @@ export class AudioBus {
   private step = 0;
   private beat = 0;
   private lastHit = 0;
+  private ding = 0;
   muted = false;
   private started = false;
 
@@ -124,8 +125,10 @@ export class AudioBus {
       this.tone(96, 0.22, 'sine', 0.07, -50);
       this.hiss(0.14, 0.05);
     } else if (ev.t === 'pickup') {
-      this.tone(660, 0.08, 'sine', 0.04, 0);
-      this.tone(990, 0.1, 'sine', 0.03, 0);
+      this.ding = (this.ding + 1) % 8;
+      const f = 620 * 2 ** (this.ding / 12);
+      this.tone(f, 0.07, 'sine', 0.05, 40);
+      this.tone(f * 1.5, 0.09, 'sine', 0.028, 0);
     } else if (ev.t === 'cast') {
       this.tone(220, 0.12, 'sine', 0.04, 40);
       this.tone(560, 0.14, 'triangle', 0.035, 240);

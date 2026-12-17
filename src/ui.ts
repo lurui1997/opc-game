@@ -72,12 +72,7 @@ export class GameUI {
 
   chooseMode(mode: Mode) {
     this.pending = mode;
-    this.el<HTMLElement>('#aspect-mode').textContent = mode === 'daily'
-      ? '每日挑战 · 今日种子固定'
-      : mode === 'descent'
-        ? '坠环 · 六环与守望者'
-        : '深渊 · 环不会终止';
-    this.show('aspect');
+    this.handlers.start(mode, 'blade');
   }
 
   sync(sim: Sim | null, save: Save, opts: SyncOpts) {
@@ -121,11 +116,14 @@ export class GameUI {
     this.el<HTMLElement>('#hp-fill').style.transform = `scaleX(${Math.max(0, ratio)})`;
     this.el<HTMLElement>('#hp-lag').style.transform = `scaleX(${Math.max(ratio, this.hpLag)})`;
     this.el('#hp-num').textContent = `${Math.ceil(p.hp)} / ${p.maxHp}`;
+    const xpRatio = sim.xpNext > 0 ? Math.min(1, sim.xp / sim.xpNext) : 0;
+    this.el<HTMLElement>('#xp-fill').style.transform = `scaleX(${xpRatio})`;
+    this.el('#xp-num').textContent = `Lv ${sim.level}  ·  ${sim.xp} / ${sim.xpNext}`;
     this.el('#score').textContent = sim.score.toLocaleString('zh-CN');
     const cycle = sim.ring % 6;
     const prefix = sim.mode === 'daily' ? `每日 ${sim.day || todayKey()} · ` : sim.mode === 'abyss' ? '深渊 · ' : '';
     this.el('#ring-name').textContent = `${prefix}第 ${sim.ring + 1} 环 · ${RINGS[cycle].name}`;
-    this.el('#aspect-name').textContent = ASPECTS.find((a) => a.id === sim.aspect)?.name ?? '';
+    this.el('#aspect-name').textContent = `Lv ${sim.level}`;
     this.root.querySelectorAll<HTMLElement>('#pips i').forEach((pip, i) => {
       pip.classList.toggle('done', i < cycle || (sim.phase === 'victory' && i <= cycle));
       pip.classList.toggle('now', i === cycle && sim.phase !== 'victory');
@@ -151,15 +149,16 @@ export class GameUI {
     banner.hidden = sim.bannerT <= 0;
     this.el('#banner-title').textContent = sim.banner;
     this.el('#banner-sub').textContent = sim.sub;
-    this.el<HTMLElement>('#hint').hidden = sim.hintT <= 0 || this.screen !== 'play';
+    this.el<HTMLElement>('#hint').hidden = this.screen !== 'play';
     const hurt = Math.min(1, p.hurt * 5);
     const low = ratio < 0.3 ? 0.45 : 0;
     this.el<HTMLElement>('#hurt').style.opacity = String(Math.max(hurt, low));
     this.paintCd('#cd-dash', p.dashCd, p.dashMax);
-    this.paintCd('#cd-ability', p.abilityCd, p.abilityMax);
-    this.paintCd('#cd-attack', sim.aspect === 'pulse' ? p.fireCd : 0, sim.aspect === 'pulse' ? p.fireMax : 1);
-    this.paintCd('#cd-heavy', p.heavyWind, 0.32);
-    this.paintCd('#cd-swap', sim.linkCd, 2.5);
+    const ultReady = sim.ult >= sim.ultMax;
+    this.paintCd('#cd-ult', ultReady ? 0 : sim.ultMax - sim.ult, sim.ultMax);
+    this.el('#cd-ult').classList.toggle('ready', ultReady);
+    const ultBtn = this.root.querySelector('#btn-ult');
+    ultBtn?.classList.toggle('ready', ultReady);
   }
 
   private paintCd(sel: string, remain: number, max: number) {
@@ -200,7 +199,7 @@ export class GameUI {
       ['完美闪避', String(sim.perfects)],
       ['造成伤害', Math.round(sim.dealt).toLocaleString('zh-CN')],
       ['用时', formatTime(sim.time)],
-      ['形态', ASPECTS.find((a) => a.id === sim.aspect)?.name ?? ''],
+      ['等级', String(sim.level)],
       ['连携', String(sim.links)],
       ['处决', String(sim.executes)],
       ['徽章', awardBadges(sim).map((id) => BADGE_NAME[id] ?? id).join('、') || '无'],
@@ -341,6 +340,8 @@ function markup(): string {
         <p class="hud-kicker"><span id="aspect-name"></span><i id="ring-name"></i></p>
         <div class="hp"><span id="hp-lag"></span><span id="hp-fill"></span></div>
         <p class="hp-num"><span id="hp-num"></span></p>
+        <div class="xp"><span id="xp-fill"></span></div>
+        <p class="hp-num" id="xp-num"></p>
         <div id="pips">${'<i></i>'.repeat(6)}</div>
       </div>
       <div id="boss" hidden>
@@ -358,23 +359,16 @@ function markup(): string {
       </div>
       <div id="combo" hidden><span>连击</span><b id="combo-num">0</b></div>
       <div id="skills">
-        <button id="cd-attack" type="button"><b>斩</b><small>J</small></button>
-        <button id="cd-heavy" type="button"><b>重</b><small>K</small></button>
         <button id="cd-dash" type="button"><b>冲</b><small>空格</small></button>
-        <button id="cd-ability" type="button"><b>技</b><small>Q</small></button>
-        <button id="cd-swap" type="button"><b>换</b><small>E</small></button>
+        <button id="cd-ult" type="button"><b>大招</b><small>Q</small></button>
       </div>
-      <p id="hint">WASD 移动 · 自动锁定 · J 攻击 · E 或 1/2/3 切换连携 · 空格冲刺 · 按住鼠标才手动瞄准</p>
+      <p id="hint">WASD 移动（自动攻击） · 空格 冲刺 · Q 清屏大招</p>
     </div>
     <div id="touch">
       <div id="stick-move" class="stick"><i class="nub"></i></div>
-      <div id="stick-aim" class="stick"><i class="nub"></i></div>
       <div class="touch-actions">
         <button id="btn-dash" type="button">冲</button>
-        <button id="btn-ability" type="button">技</button>
-        <button id="btn-heavy" type="button">重</button>
-        <button id="btn-aspect" type="button">换</button>
-        <button id="btn-attack" type="button">斩</button>
+        <button id="btn-ult" type="button">大招</button>
       </div>
     </div>
     <section class="screen is-on" data-screen="title">
@@ -382,7 +376,7 @@ function markup(): string {
       <div class="title-block">
         <p class="eyebrow"><span>星环纪</span><i></i><span id="best-line">尚无记录</span></p>
         <h1><span class="cn">流光坠</span><span class="en">Lumenfall</span></h1>
-        <p class="lede">一缕光穿过正在熄灭的星环。战斗中随时切换形态，打空韧性后处决。每日挑战用当天的种子。</p>
+        <p class="lede">走进星环就会自动收割。走位、冲刺、一发清屏。杀敌爆出的星尘会飞进体内，十几秒就能升级。</p>
         <p id="badge-line" class="badges">尚未获得徽章</p>
         <div class="actions">
           <button id="go-descent" class="primary" type="button">开始坠环</button>
@@ -402,7 +396,7 @@ function markup(): string {
       <div class="panel prose">
         <p class="eyebrow"><span>说明</span></p>
         <h2>怎么战斗</h2>
-        <p>俯视操作。不按住鼠标时，攻击自动朝向最近的敌人。松开鼠标后立刻回到自动锁定。战斗中按 E、Tab，或 1、2、3 切换曜刃、环星、脉冲，切换瞬间打出连携技，并有短暂冷却。构筑界面的 1、2、3 仍然是选卡。精英和守望者有韧性条，打空后失衡，可以处决。每环有自己的机关：共鸣光阵、扫射光束、晶柱、外环危险带。每日挑战按当天日期固定波次和构筑顺序。徽章和每日最佳记在这台浏览器里。震动分关、轻、浓，画质分高、省。省画质会关掉光柱、石拱和调色。</p>
+        <p>走进场就会自动攻击最近的敌人。只需要走位、冲刺和清屏大招。空格或 Shift 冲刺，鼠标右键也可以。Q 在充能满后清掉周围小怪，并重创精英和守望者。击杀和吸入星尘都会充能。经验条满了弹出三选一，数字键 1、2、3 或直接点选。武器会叠在一起：曜刃、环星、脉冲、闪电和剑气同时生效。精英和守望者有韧性，打空后自动处决。每日挑战、徽章和画质高/省都还在。</p>
         <div class="table">${controls}</div>
         <h3>环上的东西</h3>
         <ul class="bestiary">${bestiary}</ul>
@@ -447,7 +441,7 @@ function markup(): string {
         <div id="result-stats" class="stats"></div>
         <div class="actions">
           <button id="retry" class="primary" type="button">再来一局</button>
-          <button id="result-aspect" type="button">更换形态</button>
+          <button id="result-aspect" type="button">再开一局</button>
           <button id="result-home" class="ghost" type="button">返回标题</button>
         </div>
       </div>

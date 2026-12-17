@@ -69,25 +69,18 @@ varying vec3 vPos;
 uniform float uTime;
 uniform float uRadius;
 uniform vec3 uTint;
-uniform sampler2D uSeal;
 void main() {
   float r = length(vPos.xz);
   float fade = smoothstep(uRadius + 1.15, uRadius - 0.4, r);
-  float grain = sin(vPos.x * 9.0 + vPos.z * 7.0) * sin(vPos.x * 3.0 - vPos.z * 5.0);
-  vec3 col = vec3(0.015, 0.012, 0.02) + vec3(0.004) * grain;
-  float seal = texture2D(uSeal, vPos.xz * 0.034 + 0.5).r;
-  col += mix(uTint, vec3(0.95, 0.8, 0.42), 0.45) * seal * 0.62 * fade;
-  float rings = abs(fract(r * 0.19 - uTime * 0.012) - 0.5);
-  float line = smoothstep(0.028, 0.0, rings);
-  col += uTint * line * 0.42 * fade;
-  float spokes = abs(fract(atan(vPos.z, vPos.x) * 2.228) - 0.5);
-  col += uTint * smoothstep(0.488, 0.5, spokes) * 0.1 * fade * smoothstep(2.2, 5.4, r);
-  float dais = smoothstep(2.35, 1.7, r) * 0.16 + smoothstep(2.15, 2.28, r) * smoothstep(2.55, 2.28, r);
-  col += mix(uTint, vec3(0.9, 0.82, 0.62), 0.35) * dais;
-  float pool = smoothstep(4.6, 0.2, r);
-  col += uTint * pool * 0.07;
-  float rim = smoothstep(uRadius - 1.05, uRadius - 0.2, r) * smoothstep(uRadius + 0.28, uRadius - 0.02, r);
-  col += mix(uTint, vec3(1.0, 0.92, 0.7), 0.45) * rim * 1.15;
+  float grain = sin(vPos.x * 18.0 + vPos.z * 14.0) * sin(vPos.x * 6.0 - vPos.z * 9.0);
+  vec3 col = vec3(0.012, 0.014, 0.02) + vec3(0.003) * grain;
+  float rings = abs(fract(r * 0.11 - uTime * 0.008) - 0.5);
+  float line = smoothstep(0.012, 0.0, rings);
+  col += uTint * line * 0.16 * fade;
+  float dais = smoothstep(2.6, 0.4, r) * 0.07;
+  col += uTint * dais;
+  float rim = smoothstep(uRadius - 0.7, uRadius - 0.15, r) * smoothstep(uRadius + 0.2, uRadius - 0.05, r);
+  col += uTint * rim * 0.28;
   gl_FragColor = vec4(col, fade);
 }
 `;
@@ -207,50 +200,7 @@ void main() {
 }
 `;
 
-function makeSealTexture(): THREE.CanvasTexture {
-  const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 512;
-  const g = canvas.getContext('2d');
-  if (!g) return new THREE.CanvasTexture(canvas);
-  g.clearRect(0, 0, 512, 512);
-  g.strokeStyle = 'rgba(255,255,255,0.92)';
-  g.fillStyle = 'rgba(255,255,255,0.8)';
-  g.lineWidth = 2;
-  g.beginPath();
-  g.arc(256, 256, 188, 0, Math.PI * 2);
-  g.stroke();
-  g.beginPath();
-  g.arc(256, 256, 112, 0, Math.PI * 2);
-  g.stroke();
-  for (let i = 0; i < 12; i++) {
-    const a = (i / 12) * Math.PI * 2;
-    g.beginPath();
-    g.moveTo(256 + Math.cos(a) * 96, 256 + Math.sin(a) * 96);
-    g.quadraticCurveTo(
-      256 + Math.cos(a + 0.45) * 160,
-      256 + Math.sin(a + 0.45) * 160,
-      256 + Math.cos(a) * 214,
-      256 + Math.sin(a) * 214,
-    );
-    g.stroke();
-  }
-  g.font = '32px serif';
-  g.textAlign = 'center';
-  g.textBaseline = 'middle';
-  const marks = '流光坠星环纪';
-  for (let i = 0; i < marks.length; i++) {
-    const a = (i / marks.length) * Math.PI * 2 - Math.PI / 2;
-    g.fillText(marks[i] ?? '', 256 + Math.cos(a) * 150, 256 + Math.sin(a) * 150);
-  }
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
-}
-
-const fogColor = new THREE.Color('#14101c');
+const fogColor = new THREE.Color('#070910');
 const timeU = { value: 0 };
 
 const GRADE_SHADER = {
@@ -319,13 +269,13 @@ const TINTS: Record<Tint, string> = {
 };
 
 const ENEMY_COLOR: Record<EnemyKind, [string, string]> = {
-  mote: ['#2a0c10', '#ff5d42'],
-  dart: ['#2a0a18', '#ff5d8f'],
-  spire: ['#2a160c', '#ffb15e'],
-  aegis: ['#241018', '#ff7d62'],
-  wisp: ['#2c1014', '#ffb099'],
-  warden: ['#1c0a0c', '#ff3d32'],
-  boss: ['#14080e', '#ffd0aa'],
+  mote: ['#3a1016', '#ff8a72'],
+  dart: ['#3a1020', '#ff7aaa'],
+  spire: ['#3a1c0c', '#ffc07a'],
+  aegis: ['#341420', '#ff9a78'],
+  wisp: ['#3c1818', '#ffd0c0'],
+  warden: ['#2c0c10', '#ff5a48'],
+  boss: ['#241018', '#ffe0c0'],
 };
 
 interface Spark {
@@ -392,6 +342,7 @@ export class GameView {
   private readonly weaponPivot: THREE.Group;
   private readonly cape: THREE.Group;
   private readonly shadow: THREE.Mesh;
+  private readonly footRing: THREE.Mesh;
   private readonly shaft: THREE.Mesh;
   private readonly arches: THREE.Group;
   private readonly grade: ShaderPass;
@@ -405,7 +356,7 @@ export class GameView {
   private readonly ghostQueue: { x: number; z: number; life: number }[] = [];
   private readonly enemies = new Map<number, EnemyView>();
   private readonly shots = new Map<number, THREE.Object3D>();
-  private readonly loots = new Map<number, THREE.Object3D>();
+  private readonly loots = new Map<number, THREE.Mesh>();
   private readonly orbs: THREE.Object3D[] = [];
   private readonly zonePool: THREE.Mesh[] = [];
   private readonly discPool: { pivot: THREE.Group; plane: THREE.Mesh; mat: THREE.ShaderMaterial }[] = [];
@@ -488,7 +439,7 @@ export class GameView {
     this.floorMat = new THREE.ShaderMaterial({
       transparent: true,
       depthWrite: false,
-      uniforms: { uTime: { value: 0 }, uRadius: { value: 13.6 }, uTint: { value: this.moodTint }, uSeal: { value: makeSealTexture() } },
+      uniforms: { uTime: { value: 0 }, uRadius: { value: 13.6 }, uTint: { value: this.moodTint } },
       vertexShader: FLOOR_VERT,
       fragmentShader: FLOOR_FRAG,
     });
@@ -536,7 +487,7 @@ export class GameView {
     }
     this.scene.add(far);
 
-    this.playerMat = crystalMaterial('#24180c', '#ffe0ad');
+    this.playerMat = crystalMaterial('#2a1c0c', '#fff6df');
     this.player = new THREE.Group();
     this.body = new THREE.Group();
     const hip = new THREE.Mesh(flatGeometry(new THREE.BoxGeometry(0.36, 0.12, 0.22)), this.playerMat);
@@ -623,6 +574,18 @@ export class GameView {
     );
     this.shadow.rotation.x = -Math.PI / 2;
     this.scene.add(this.shadow);
+    this.footRing = new THREE.Mesh(
+      new THREE.TorusGeometry(0.72, 0.035, 8, 48),
+      new THREE.MeshBasicMaterial({
+        color: 0xfff1c8,
+        transparent: true,
+        opacity: 0.9,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      }),
+    );
+    this.footRing.rotation.x = Math.PI / 2;
+    this.scene.add(this.footRing);
     this.player.add(this.body, halo, halo2, glow, this.weaponPivot);
     this.scene.add(this.player);
 
@@ -963,6 +926,8 @@ export class GameView {
       }
     }
     this.shadow.position.set(this.player.position.x, 0.03, this.player.position.z);
+    this.footRing.position.set(this.player.position.x, 0.06, this.player.position.z);
+    this.footRing.scale.setScalar(1 + Math.sin(elapsed * 3) * 0.04);
     this.shadow.scale.setScalar(this.player.scale.x * (0.85 + Math.sin(elapsed * 2) * 0.04));
 
     const bossLift = bossAlive ? 3.4 : 0;
@@ -1388,11 +1353,26 @@ export class GameView {
       for (const it of sim.pickups) {
         seen.add(it.id);
         let mesh = this.loots.get(it.id);
+        const edge = it.kind === 'magnet' ? '#ffe08a' : it.kind === 'heal' ? '#9dffb8' : '#d8fbff';
+        const core = it.kind === 'magnet' ? '#3a2c08' : it.kind === 'heal' ? '#0c2414' : '#083038';
         if (!mesh) {
-          mesh = new THREE.Mesh(this.geo.oct, crystalMaterial('#3a2c12', '#ffe1a8'));
+          mesh = new THREE.Mesh(this.geo.oct, crystalMaterial(core, edge));
+          mesh.userData.kind = it.kind;
           this.loots.set(it.id, mesh);
           this.scene.add(mesh);
+        } else if (mesh.userData.kind !== it.kind) {
+          mesh.material = crystalMaterial(core, edge);
+          mesh.userData.kind = it.kind;
         }
+        const prevX = (mesh.userData.px as number | undefined) ?? it.x;
+        const prevZ = (mesh.userData.pz as number | undefined) ?? it.z;
+        if (it.kind === 'xp' && Math.hypot(it.x - prevX, it.z - prevZ) > 0.05) {
+          this.spark(it.x, 0.4, it.z, 0, 0.4, 0, 0.18, 6, '#b8fbff');
+        }
+        mesh.userData.px = it.x;
+        mesh.userData.pz = it.z;
+        const scale = it.kind === 'magnet' ? 0.72 : it.kind === 'heal' ? 0.5 : 0.36;
+        mesh.scale.setScalar(scale);
         mesh.position.set(it.x, 0.45 + Math.sin(elapsed * 3 + it.id) * 0.08, it.z);
         mesh.rotation.y += 0.04;
       }

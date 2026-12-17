@@ -31,10 +31,11 @@ test('锋芒按层数提高伤害', () => {
   const before = e.hp;
   hurtEnemy(sim, e, 10, 0, 0, {});
   assert.equal(before - e.hp, 10);
-  e.hp = e.maxHp;
+  e.maxHp = 40;
+  e.hp = 40;
   sim.ranks.keen = 4;
   hurtEnemy(sim, e, 10, 0, 0, {});
-  assert.equal(e.maxHp - e.hp, 15);
+  assert.equal(40 - e.hp, 15);
 });
 
 test('坚壁正面格挡，重击破盾', () => {
@@ -161,17 +162,19 @@ test('垒壁增加最大生命', () => {
   assert.equal(sim.ranks.bulwark, 1);
 });
 
-test('没有手动瞄准时攻击朝向更近的敌人', () => {
+test('自动攻击打向更近的敌人', () => {
   const sim = blank();
   sim.player.facing = 0;
   const near = spawnEnemy(sim, 'mote', -1.3, 0, false);
   const far = spawnEnemy(sim, 'mote', 5, 0, false);
-  const input = idleInput();
-  input.attack = true;
-  for (let i = 0; i < 40; i++) stepSim(sim, input, STEP);
+  near.hp = 500;
+  near.maxHp = 500;
+  far.hp = 500;
+  far.maxHp = 500;
+  for (let i = 0; i < 40; i++) stepSim(sim, idleInput(), STEP);
   assert.equal(sim.lockId, near.id);
-  assert.ok(near.hp < near.maxHp);
-  assert.equal(far.hp, far.maxHp);
+  assert.ok(near.hp < 500);
+  assert.equal(far.hp, 500);
 });
 
 test('等距目标保持锁定，明显更近才会换', () => {
@@ -203,16 +206,16 @@ test('没有敌人时朝向移动方向', () => {
   assert.ok(Math.abs(sim.player.facing + Math.PI / 2) < 0.05);
 });
 
-test('手动瞄准覆盖自动锁定', () => {
+test('瞄准摇杆不会抢走自动锁定', () => {
   const sim = blank();
-  spawnEnemy(sim, 'mote', -3, 0, false);
+  const mote = spawnEnemy(sim, 'mote', -3, 0, false);
   const input = idleInput();
   input.aimActive = true;
   input.aimX = 1;
   input.aimZ = 0;
   stepSim(sim, input, STEP);
-  assert.equal(sim.lockId, 0);
-  assert.ok(Math.abs(sim.player.facing) < 0.05);
+  assert.equal(sim.lockId, mote.id);
+  assert.ok(Math.abs(Math.abs(sim.player.facing) - Math.PI) < 0.05);
 });
 
 test('环星斩击朝向锁定的敌人', () => {

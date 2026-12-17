@@ -2,9 +2,11 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   STEP,
+  acceptOffer,
   awardBadges,
   createSim,
   dailySeed,
+  hurtPlayer,
   idleInput,
   placeGadgets,
   spawnEnemy,
@@ -126,6 +128,93 @@ test('守望者低血从蚀相进入归尘，并留下前摇', () => {
   assert.equal(boss.phase, 3);
   assert.ok(sim.arenaR < 10.5);
   assert.equal(boss.ai, 'intro');
+});
+
+test('不按攻击也会砍向最近的敌人', () => {
+  const sim = blank();
+  sim.queue = ['mote'];
+  sim.spawnT = 30;
+  const mote = spawnEnemy(sim, 'mote', 1.2, 0, false);
+  mote.hp = 80;
+  mote.maxHp = 80;
+  for (let i = 0; i < 30; i++) stepSim(sim, idleInput(), STEP);
+  assert.ok(mote.hp < 80);
+  assert.ok(Math.abs(sim.player.facing) < 0.2);
+});
+
+test('经验球会被吸走并触发升级，选卡不进入下一环', () => {
+  const sim = blank();
+  sim.queue = ['mote'];
+  sim.spawnT = 30;
+  sim.xpNext = 10;
+  sim.pickups.push({ id: 99, x: 1.2, z: 0, amount: 10, life: 12, kind: 'xp' });
+  let guard = 0;
+  while (sim.phase === 'combat' && guard < 90) {
+    stepSim(sim, idleInput(), STEP);
+    guard++;
+  }
+  assert.equal(sim.phase, 'upgrade');
+  assert.equal(sim.levelUp, true);
+  assert.equal(sim.level, 2);
+  assert.equal(sim.offers.length, 3);
+  const ring = sim.ring;
+  acceptOffer(sim, 0);
+  assert.equal(sim.levelUp, false);
+  assert.equal(sim.phase, 'combat');
+  assert.equal(sim.ring, ring);
+});
+
+test('磁铁球会吸干场上的经验球', () => {
+  const sim = blank();
+  sim.queue = ['mote'];
+  sim.spawnT = 30;
+  sim.pickups.push({ id: 1, x: 0.2, z: 0, amount: 0, life: 8, kind: 'magnet' });
+  sim.pickups.push({ id: 2, x: 6, z: 6, amount: 8, life: 12, kind: 'xp' });
+  for (let i = 0; i < 8; i++) stepSim(sim, idleInput(), STEP);
+  assert.ok(sim.xp >= 8);
+});
+
+test('环星和脉冲可以同时自动开火', () => {
+  const sim = blank();
+  sim.queue = ['mote'];
+  sim.spawnT = 30;
+  sim.ranks.fleet = 1;
+  sim.ranks.crit = 1;
+  spawnEnemy(sim, 'mote', 1.2, 0, false);
+  for (let i = 0; i < 20; i++) stepSim(sim, idleInput(), STEP);
+  assert.ok(sim.orbiters.some((o) => !o.temp));
+  assert.ok(sim.events.some((ev) => ev.t === 'shoot' && ev.friendly));
+});
+
+test('清屏大招充满后清掉周围小怪，没充满不会释放', () => {
+  const sim = blank();
+  sim.queue = ['mote'];
+  sim.spawnT = 30;
+  const mote = spawnEnemy(sim, 'mote', 1, 0, false);
+  mote.hp = 80;
+  sim.ult = 10;
+  const early = idleInput();
+  early.abilityPressed = true;
+  stepSim(sim, early, STEP);
+  assert.equal(sim.ult, 10);
+  assert.equal(mote.hp, 80);
+  const a = spawnEnemy(sim, 'mote', 1.1, 0.2, false);
+  const b = spawnEnemy(sim, 'mote', -0.8, 1, false);
+  sim.ult = sim.ultMax;
+  const go = idleInput();
+  go.abilityPressed = true;
+  stepSim(sim, go, STEP);
+  assert.ok(sim.player.abilityCd > 0);
+  assert.ok(a.hp <= 0);
+  assert.ok(b.hp <= 0);
+});
+
+test('冲刺无敌期间不受伤', () => {
+  const sim = blank();
+  sim.player.dashT = 0.2;
+  sim.player.hp = 100;
+  hurtPlayer(sim, 30, 1, 0);
+  assert.equal(sim.player.hp, 100);
 });
 
 test('胜利、连携和处决会记成徽章', () => {

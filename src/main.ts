@@ -8,7 +8,7 @@ import { AudioBus } from './audio.ts';
 import { InputController, type RawInput } from './input.ts';
 import { createView } from './render.ts';
 import { loadSave, recordRun, writeSave, type Save } from './save.ts';
-import { STEP, acceptOffer, coolShake, createSim, dailySeed, debugScene, debugWipe, stepSim, switchAspect, todayKey, type Input, type Mode, type Sim } from './sim.ts';
+import { STEP, acceptOffer, coolShake, createSim, dailySeed, debugScene, debugWipe, stepSim, todayKey, type Input, type Mode, type Sim } from './sim.ts';
 import type { AspectId } from './content.ts';
 import { GameUI } from './ui.ts';
 
@@ -34,10 +34,6 @@ const input = new InputController({
   },
   onDigit: (index) => {
     if (sim?.phase === 'upgrade' && ui.screen === 'upgrade') choose(index);
-    else if (sim?.phase === 'combat' && ui.screen === 'play') {
-      const id = (['blade', 'orbit', 'pulse'] as const)[index];
-      if (id && switchAspect(sim, id)) view?.setAspect(sim.aspect);
-    }
   },
   onMute: () => toggleSound(),
 });
@@ -76,6 +72,35 @@ window.addEventListener('lumenfall-wipe', () => {
 });
 if (import.meta.env.DEV) {
   Object.defineProperty(window, '__sim', { get: () => sim });
+  Object.assign(window, {
+    __step(n: number, auto = true) {
+      if (!sim || !view) return;
+      for (let i = 0; i < n; i++) {
+        const t = sim.time;
+        stepSim(sim, {
+          moveX: Math.cos(t * 1.3),
+          moveZ: Math.sin(t * 1.3),
+          aimX: 0,
+          aimZ: 0,
+          aimActive: false,
+          attack: false,
+          heavyPressed: false,
+          dashPressed: i % 70 === 20,
+          abilityPressed: false,
+          aspectSlot: -1,
+        }, STEP);
+        if (auto && sim.phase === 'upgrade') acceptOffer(sim, 0);
+      }
+      for (const ev of sim.events) view.burst(ev);
+      sim.events.length = 0;
+      view.update(sim, STEP, performance.now() / 1000);
+      ui.sync(sim, save, {
+        touch: input.touchMode,
+        sound: !audio.muted,
+        project: (x, y, z) => view.toScreen(x, y, z),
+      });
+    },
+  });
 }
 document.addEventListener('visibilitychange', () => {
   if (document.hidden && sim && ui.screen === 'play' && sim.phase === 'combat') ui.show('pause');
@@ -170,15 +195,7 @@ function toggleSound() {
 }
 
 function aimWithMouse(raw: RawInput): RawInput {
-  if (!view || !sim || raw.aimActive || !raw.mouseAim || !raw.pointerActive) return raw;
-  const hit = view.groundPoint(raw.pointerX, raw.pointerY);
-  if (!hit) return raw;
-  return {
-    ...raw,
-    aimActive: true,
-    aimX: hit.x - sim.player.x,
-    aimZ: hit.z - sim.player.z,
-  };
+  return raw;
 }
 
 function toInput(raw: RawInput, edges: boolean): Input {

@@ -168,6 +168,21 @@ button.ghost:hover { color: var(--ink); border-color: transparent; }
 #hp-lag { background: rgba(255, 106, 74, 0.55); }
 #hp-fill { background: linear-gradient(90deg, var(--accent), #fff6e8); }
 .hp-num { margin: 6px 0 0; font-size: 12px; letter-spacing: 0.12em; color: var(--muted); }
+.xp {
+  width: min(280px, 46vw);
+  height: 7px;
+  margin-top: 8px;
+  background: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+  border-radius: 99px;
+}
+.xp span {
+  display: block;
+  height: 100%;
+  width: 100%;
+  transform-origin: left center;
+  background: linear-gradient(90deg, #6fe7ff, #f4fbff);
+}
 #pips { display: flex; gap: 6px; margin-top: 10px; }
 #pips i {
   width: 18px;
@@ -247,8 +262,8 @@ button.ghost:hover { color: var(--ink); border-color: transparent; }
   gap: 8px;
 }
 #skills button {
-  width: 54px;
-  height: 54px;
+  width: 74px;
+  height: 74px;
   min-height: 0;
   padding: 0;
   letter-spacing: 0;
@@ -261,10 +276,19 @@ button.ghost:hover { color: var(--ink); border-color: transparent; }
 #skills b { font-family: var(--display); font-size: 18px; font-weight: 400; }
 #skills small {
   position: absolute;
-  bottom: 3px;
-  font-size: 9px;
+  bottom: 6px;
+  font-size: 10px;
   letter-spacing: 0.08em;
   color: var(--muted);
+}
+#cd-ult.ready, #btn-ult.ready {
+  animation: ultpulse 0.8s ease-in-out infinite;
+  border-color: var(--gold);
+  color: #1a1308;
+  background: rgba(228, 196, 138, 0.92);
+}
+@keyframes ultpulse {
+  50% { box-shadow: 0 0 22px var(--gold); }
 }
 #hint {
   position: absolute;
@@ -314,22 +338,27 @@ button.ghost:hover { color: var(--ink); border-color: transparent; }
   position: absolute;
   right: calc(16px + env(safe-area-inset-right));
   bottom: calc(18px + env(safe-area-inset-bottom));
-  display: grid;
-  grid-template-columns: 64px 64px;
-  gap: 8px;
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
 }
 .touch-actions button {
   pointer-events: auto;
-  width: 64px;
-  height: 64px;
-  min-height: 64px;
+  width: 74px;
+  height: 74px;
+  min-height: 74px;
   padding: 0;
   border-radius: 50%;
   font-family: var(--display);
   font-size: 18px;
-  background: rgba(7, 6, 13, 0.45);
+  background: rgba(7, 6, 13, 0.55);
 }
-#btn-attack { background: rgba(228, 196, 138, 0.88); color: #1a1308; border-color: var(--gold); }
+#btn-ult {
+  width: 108px;
+  height: 108px;
+  min-height: 108px;
+  font-size: 22px;
+}
 
 .screen {
   display: none;
@@ -521,7 +550,14 @@ h1 { margin: 0; }
 .stats b { font-weight: 500; font-variant-numeric: tabular-nums; }
 
 @media (max-width: 860px) {
-  #skills, #hint { display: none; }
+  #skills { display: none; }
+  #hint {
+    top: auto;
+    bottom: calc(136px + env(safe-area-inset-bottom));
+    max-width: calc(100% - 168px);
+    left: 62%;
+    font-size: 11px;
+  }
   #combo { bottom: auto; top: 86px; }
   .scrim {
     background:

@@ -33,24 +33,20 @@ void main() {
   vec3 N = normalize(vN);
   vec3 V = normalize(cameraPosition - vW);
   vec3 L = normalize(vec3(-0.42, 0.84, 0.34));
-  float fres = pow(1.0 - max(dot(N, V), 0.0), 1.55);
-  float wrap = dot(N, L) * 0.5 + 0.5;
-  float top = clamp(N.y * 0.7 + 0.3, 0.0, 1.0);
-  float spec = pow(max(dot(reflect(-L, N), V), 0.0), 32.0);
-  float shimmer = 0.5 + 0.5 * sin(vW.y * 6.0 + uTime * 1.4);
-  vec3 edge = uEdge * (0.82 + fres * 0.55);
-  vec3 iri = 0.7 + 0.3 * vec3(
-    sin(fres * 6.0 + shimmer),
-    sin(fres * 6.0 + 2.1),
-    sin(fres * 6.0 + 4.2)
-  );
-  vec3 col = mix(uCore * 1.35, edge, fres * 0.72 + top * 0.18);
-  col = mix(col, col * iri + edge * 0.2, fres * 0.55);
-  col *= 0.5 + wrap * 0.62;
-  col += edge * fres * 0.32;
-  col += vec3(1.0) * spec * 0.28;
-  col += uEdge * top * 0.16;
-  col += edge * uEmpower * 0.45;
+  float fres = pow(1.0 - max(dot(N, V), 0.0), 1.7);
+  float ndl = dot(N, L);
+  float band = ndl > 0.42 ? 1.0 : ndl > 0.02 ? 0.55 : 0.22;
+  float rim = smoothstep(0.28, 0.7, fres);
+  float ink = smoothstep(0.58, 0.86, fres);
+  float spec = step(0.78, pow(max(dot(reflect(-L, N), V), 0.0), 20.0));
+  float flow = 0.65 + 0.35 * sin(uTime * 1.7 + vW.y * 5.0);
+  vec3 gold = vec3(0.98, 0.82, 0.42);
+  vec3 col = uCore * (0.35 + band * 0.9);
+  col = mix(col, uEdge, rim * 0.8);
+  col += gold * rim * flow * 0.55;
+  col += gold * spec * 0.7;
+  col = mix(col, vec3(0.015, 0.01, 0.018), ink);
+  col += uEdge * uEmpower * 0.5;
   col = mix(col, vec3(1.35), clamp(uHurt, 0.0, 1.0) * 0.85);
   float dist = length(cameraPosition - vW);
   col = mix(col, uFog, smoothstep(22.0, 48.0, dist));
@@ -73,11 +69,14 @@ varying vec3 vPos;
 uniform float uTime;
 uniform float uRadius;
 uniform vec3 uTint;
+uniform sampler2D uSeal;
 void main() {
   float r = length(vPos.xz);
   float fade = smoothstep(uRadius + 1.15, uRadius - 0.4, r);
   float grain = sin(vPos.x * 9.0 + vPos.z * 7.0) * sin(vPos.x * 3.0 - vPos.z * 5.0);
-  vec3 col = vec3(0.02, 0.016, 0.034) + vec3(0.004) * grain;
+  vec3 col = vec3(0.015, 0.012, 0.02) + vec3(0.004) * grain;
+  float seal = texture2D(uSeal, vPos.xz * 0.034 + 0.5).r;
+  col += mix(uTint, vec3(0.95, 0.8, 0.42), 0.45) * seal * 0.62 * fade;
   float rings = abs(fract(r * 0.19 - uTime * 0.012) - 0.5);
   float line = smoothstep(0.028, 0.0, rings);
   col += uTint * line * 0.42 * fade;
@@ -199,13 +198,57 @@ void main() {
   float ang = atan(vC.y, vC.x);
   float halfArc = max(0.2, uArc * 0.5);
   float wedge = smoothstep(halfArc, halfArc - 0.18, abs(ang));
-  float band = smoothstep(0.42, 0.62, d) * smoothstep(1.0, 0.72, d);
-  float core = smoothstep(0.08, 0.0, abs(d - 0.78));
-  float a = (band * 0.55 + core) * wedge * uAlpha;
+  float band = smoothstep(0.38, 0.58, d) * smoothstep(1.0, 0.7, d);
+  float core = smoothstep(0.12, 0.0, abs(d - 0.76));
+  float ink = smoothstep(0.22, 0.05, abs(d - 0.9));
+  float a = (band * 0.4 + core * 1.15 + ink * 0.35) * wedge * uAlpha;
   if (a < 0.03) discard;
   gl_FragColor = vec4(uColor * 1.35, a);
 }
 `;
+
+function makeSealTexture(): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 512;
+  const g = canvas.getContext('2d');
+  if (!g) return new THREE.CanvasTexture(canvas);
+  g.clearRect(0, 0, 512, 512);
+  g.strokeStyle = 'rgba(255,255,255,0.92)';
+  g.fillStyle = 'rgba(255,255,255,0.8)';
+  g.lineWidth = 2;
+  g.beginPath();
+  g.arc(256, 256, 188, 0, Math.PI * 2);
+  g.stroke();
+  g.beginPath();
+  g.arc(256, 256, 112, 0, Math.PI * 2);
+  g.stroke();
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * Math.PI * 2;
+    g.beginPath();
+    g.moveTo(256 + Math.cos(a) * 96, 256 + Math.sin(a) * 96);
+    g.quadraticCurveTo(
+      256 + Math.cos(a + 0.45) * 160,
+      256 + Math.sin(a + 0.45) * 160,
+      256 + Math.cos(a) * 214,
+      256 + Math.sin(a) * 214,
+    );
+    g.stroke();
+  }
+  g.font = '32px serif';
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  const marks = '流光坠星环纪';
+  for (let i = 0; i < marks.length; i++) {
+    const a = (i / marks.length) * Math.PI * 2 - Math.PI / 2;
+    g.fillText(marks[i] ?? '', 256 + Math.cos(a) * 150, 256 + Math.sin(a) * 150);
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
 
 const fogColor = new THREE.Color('#14101c');
 const timeU = { value: 0 };
@@ -445,7 +488,7 @@ export class GameView {
     this.floorMat = new THREE.ShaderMaterial({
       transparent: true,
       depthWrite: false,
-      uniforms: { uTime: { value: 0 }, uRadius: { value: 13.6 }, uTint: { value: this.moodTint } },
+      uniforms: { uTime: { value: 0 }, uRadius: { value: 13.6 }, uTint: { value: this.moodTint }, uSeal: { value: makeSealTexture() } },
       vertexShader: FLOOR_VERT,
       fragmentShader: FLOOR_FRAG,
     });
@@ -819,6 +862,18 @@ export class GameView {
       this.spawnSlash(ev.x, ev.z, ev.ang, ev.r * 1.22, ev.arc * 1.2, TINTS[ev.color]);
       this.shock(ev.x + Math.cos(ev.ang) * ev.r * 0.45, ev.z + Math.sin(ev.ang) * ev.r * 0.45, TINTS[ev.color], 0.42);
       this.spark(ev.x + Math.cos(ev.ang) * ev.r * 0.6, 0.55, ev.z + Math.sin(ev.ang) * ev.r * 0.6, 0, 0.3, 0, 0.22, 16, TINTS[ev.color]);
+    } else if (ev.t === 'swap') {
+      const hex = ev.kind === 'blade' ? '#ffe0ad' : ev.kind === 'orbit' ? '#9af4ff' : '#d8c6ff';
+      this.spray(ev.x, 0.8, ev.z, 24, 3.4, hex, 0.55);
+      this.shock(ev.x, ev.z, '#fff6d2', 1.15);
+      this.fovKick = Math.max(this.fovKick, 3.5);
+    } else if (ev.t === 'break') {
+      this.spray(ev.x, 0.9, ev.z, 16, 2.4, '#fff1c4', 0.4);
+      this.shock(ev.x, ev.z, '#fff6d2', 0.7);
+    } else if (ev.t === 'execute') {
+      this.spray(ev.x, 1.2, ev.z, 42, 5.6, '#ffe1b0', 0.75);
+      this.shock(ev.x, ev.z, '#fff6d2', 2.5);
+      this.fovKick = Math.max(this.fovKick, 8);
     } else if (ev.t === 'link') {
       for (let i = 0; i <= 4; i++) {
         const k = i / 4;
@@ -857,6 +912,8 @@ export class GameView {
     for (const tint of this.bloom.bloomTintColors) {
       tint.set(0.72 + this.moodTint.r * 0.28, 0.72 + this.moodTint.g * 0.28, 0.72 + this.moodTint.b * 0.28);
     }
+    const showShaft = !this.qualityLow && (!sim || sim.phase === 'combat' || sim.phase === 'ceremony');
+    this.shaft.visible = showShaft;
     timeU.value = elapsed;
     this.skyMat.uniforms.uTime.value = elapsed;
     this.floorMat.uniforms.uTime.value = elapsed;
@@ -1047,6 +1104,25 @@ export class GameView {
         if (orbit) orbit.rotation.y = elapsed * (e.kind === 'boss' ? 0.7 : 1.8);
         const crest = view.group.getObjectByName('crest');
         if (crest) crest.position.y = (crest.userData.baseY as number) + Math.sin(elapsed * 2.4 + e.id) * 0.06;
+        const wings = view.group.getObjectByName('wings');
+        if (wings && e.kind === 'boss') {
+          const prev = (wings.userData.phase as number) ?? e.phase;
+          if (e.phase > prev) this.fovKick = Math.max(this.fovKick, 6);
+          wings.userData.phase = e.phase;
+          const open = e.phase >= 3 ? 1.45 : e.phase === 2 ? 1.05 : 0.55;
+          wings.scale.setScalar(open + Math.sin(elapsed * 1.6) * 0.03);
+          wings.rotation.y = -view.group.rotation.y;
+        }
+        const poiseBar = view.bars.getObjectByName('poise') as THREE.Mesh | null;
+        const poiseBg = view.bars.getObjectByName('poiseBg');
+        const showPoise = e.poiseMax > 0 && e.dying <= 0 && e.kind !== 'boss';
+        if (poiseBar) poiseBar.visible = showPoise;
+        if (poiseBg) poiseBg.visible = showPoise;
+        if (poiseBar && showPoise) {
+          const pr = e.broken > 0 ? 0.02 : Math.max(0.02, e.poise / e.poiseMax);
+          poiseBar.scale.x = pr;
+          poiseBar.position.x = ((pr - 1) * 0.9) / 2;
+        }
         view.mat.uniforms.uHurt.value = Math.min(1, e.hurt * 6.5);
         const ratio = Math.max(0.001, e.hp / e.maxHp);
         view.fill.scale.x = ratio;
@@ -1134,26 +1210,50 @@ export class GameView {
       crest.position.y = 1.35;
       crest.name = 'crest';
       crest.userData.baseY = 1.35;
-      group.add(body, s1, s2, crest);
+      const blade = new THREE.Mesh(flatGeometry(new THREE.BoxGeometry(1.2, 0.07, 0.14)), mat);
+      blade.position.set(0.95, 0.5, 0);
+      group.add(body, s1, s2, crest, blade);
       core.scale.setScalar(0.34);
       core.position.y = 0.55;
     } else if (e.kind === 'boss') {
-      const body = new THREE.Mesh(this.geo.ico, mat);
-      body.scale.setScalar(2.35);
-      body.position.y = 0.7;
-      const crown = new THREE.Group();
-      crown.name = 'orbit';
-      for (let i = 0; i < 8; i++) {
-        const spike = new THREE.Mesh(this.geo.cone, mat);
-        spike.scale.set(0.28, 1.15, 0.28);
-        const a = (i / 8) * Math.PI * 2;
-        spike.position.set(Math.cos(a) * 1.55, 1.7, Math.sin(a) * 1.55);
-        spike.lookAt(0, 3.2, 0);
-        crown.add(spike);
+      const skirt = new THREE.Mesh(this.geo.cone, mat);
+      skirt.scale.set(2.15, 1.05, 2.15);
+      skirt.position.y = 0.95;
+      skirt.rotation.x = Math.PI;
+      const torso = new THREE.Mesh(flatGeometry(new THREE.BoxGeometry(1.2, 1.25, 0.7)), mat);
+      torso.position.y = 1.55;
+      const mask = new THREE.Mesh(this.geo.oct, mat);
+      mask.scale.set(0.7, 0.95, 0.38);
+      mask.position.set(0.12, 2.4, 0);
+      const hornL = new THREE.Mesh(this.geo.cone, mat);
+      hornL.scale.set(0.16, 0.9, 0.16);
+      hornL.position.set(-0.38, 2.95, 0);
+      hornL.rotation.z = 0.55;
+      const hornR = hornL.clone();
+      hornR.position.x = 0.58;
+      hornR.rotation.z = -0.4;
+      const wings = new THREE.Group();
+      wings.name = 'wings';
+      const wingMat = coreMat.clone();
+      wingMat.side = THREE.DoubleSide;
+      for (const side of [-1, 1]) {
+        const wing = new THREE.Mesh(new THREE.PlaneGeometry(2.8, 1.45), wingMat);
+        wing.rotation.x = -Math.PI / 2;
+        wing.position.set(side * 2.05, 1.15, -0.15);
+        const feather = new THREE.Mesh(flatGeometry(new THREE.BoxGeometry(1.7, 0.08, 0.28)), mat);
+        feather.position.set(side * 2.2, 1.35, 0.35);
+        feather.rotation.y = side * 0.5;
+        wings.add(wing, feather);
       }
-      group.add(body, crown);
-      core.scale.setScalar(0.85);
-      core.position.y = 0.85;
+      const beak = new THREE.Mesh(flatGeometry(new THREE.BoxGeometry(1.7, 0.1, 0.22)), coreMat);
+      beak.position.set(1.45, 1.45, 0);
+      const armL = new THREE.Mesh(flatGeometry(new THREE.BoxGeometry(1.05, 0.16, 0.2)), mat);
+      armL.position.set(-1.05, 1.65, 0.12);
+      const armR = armL.clone();
+      armR.position.x = 1.05;
+      group.add(skirt, torso, mask, hornL, hornR, wings, beak, armL, armR);
+      core.scale.set(0.22, 0.34, 0.12);
+      core.position.set(0.18, 2.38, 0.22);
     } else if (e.kind === 'aegis') {
       const body = new THREE.Mesh(this.geo.ico, mat);
       body.scale.set(1.15, 1.35, 0.9);
@@ -1178,6 +1278,15 @@ export class GameView {
       core.scale.setScalar(0.26);
     }
     group.add(core);
+    if (e.elite && e.kind !== 'boss') {
+      const mark = new THREE.Mesh(
+        new THREE.TorusGeometry(0.78, 0.028, 6, 20),
+        new THREE.MeshBasicMaterial({ color: 0xffe3ae }),
+      );
+      mark.rotation.x = Math.PI / 2;
+      mark.position.y = 0.9;
+      group.add(mark);
+    }
     const shade = new THREE.Mesh(
       new THREE.CircleGeometry(e.kind === 'boss' ? 1.8 : 0.55, 16),
       new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.35, depthWrite: false }),
@@ -1191,6 +1300,17 @@ export class GameView {
     const tall = e.kind === 'spire' ? 2.4 : e.kind === 'boss' ? 2.2 : e.kind === 'warden' ? 1.1 : 0;
     bars.position.y = e.r * 2.2 + 0.55 + tall;
     bars.add(bg, fill);
+    if (e.poiseMax > 0 && e.kind !== 'boss') {
+      const poiseBg = new THREE.Mesh(this.geo.bar, new THREE.MeshBasicMaterial({ color: 0x1a1208 }));
+      poiseBg.name = 'poiseBg';
+      poiseBg.position.y = -0.18;
+      poiseBg.scale.y = 0.42;
+      const poise = new THREE.Mesh(this.geo.bar, new THREE.MeshBasicMaterial({ color: 0xf0d28a }));
+      poise.name = 'poise';
+      poise.position.y = -0.18;
+      poise.scale.y = 0.42;
+      bars.add(poiseBg, poise);
+    }
     group.add(bars);
     let shield: THREE.Object3D | undefined;
     let eclipse: THREE.Object3D | undefined;
@@ -1368,7 +1488,34 @@ export class GameView {
     }
     const slot = this.discPool[index];
     slot.pivot.visible = true;
-    slot.pivot.position.set(h.x, 0.045, h.z);
+    slot.pivot.position.set(h.x, h.role === 'pillar' ? 0.08 : 0.045, h.z);
+    let crystal = slot.pivot.getObjectByName('crystal');
+    if (h.role === 'pillar' && !crystal) {
+      crystal = new THREE.Mesh(
+        new THREE.ConeGeometry(0.28, 1.45, 5),
+        new THREE.MeshBasicMaterial({ color: 0xffe7b0 }),
+      );
+      crystal.name = 'crystal';
+      crystal.position.y = 0.75;
+      slot.pivot.add(crystal);
+    }
+    if (crystal) crystal.visible = h.role === 'pillar';
+    if (h.role === 'pillar') {
+      slot.plane.scale.set(0.85, 0.85, 1);
+      slot.pivot.rotation.y = elapsed * 0.4;
+      slot.mat.uniforms.uMode.value = 0;
+      slot.mat.uniforms.uAlpha.value = 0.92;
+      (slot.mat.uniforms.uColor.value as THREE.Color).set('#ffe7b0');
+      return;
+    }
+    if (h.role === 'bless') {
+      slot.plane.scale.set(Math.max(0.05, h.r), Math.max(0.05, h.r), 1);
+      slot.pivot.rotation.y = -h.ang + elapsed * 0.2;
+      slot.mat.uniforms.uMode.value = 0;
+      slot.mat.uniforms.uAlpha.value = 0.22 + 0.1 * Math.sin(elapsed * 2.2);
+      (slot.mat.uniforms.uColor.value as THREE.Color).set(h.color === 'cyan' ? '#9af4ff' : '#ffd58a');
+      return;
+    }
     slot.pivot.rotation.y = -h.ang;
     slot.plane.scale.set(Math.max(0.05, h.r), Math.max(0.05, h.r), 1);
     const warn = h.delay > 0 || h.mode === 'warn';

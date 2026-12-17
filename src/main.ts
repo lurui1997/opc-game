@@ -8,7 +8,7 @@ import { AudioBus } from './audio.ts';
 import { InputController, type RawInput } from './input.ts';
 import { createView } from './render.ts';
 import { loadSave, recordRun, writeSave, type Save } from './save.ts';
-import { STEP, acceptOffer, coolShake, createSim, debugScene, debugWipe, stepSim, type Input, type Mode, type Sim } from './sim.ts';
+import { STEP, acceptOffer, coolShake, createSim, dailySeed, debugScene, debugWipe, stepSim, switchAspect, todayKey, type Input, type Mode, type Sim } from './sim.ts';
 import type { AspectId } from './content.ts';
 import { GameUI } from './ui.ts';
 
@@ -34,6 +34,10 @@ const input = new InputController({
   },
   onDigit: (index) => {
     if (sim?.phase === 'upgrade' && ui.screen === 'upgrade') choose(index);
+    else if (sim?.phase === 'combat' && ui.screen === 'play') {
+      const id = (['blade', 'orbit', 'pulse'] as const)[index];
+      if (id && switchAspect(sim, id)) view?.setAspect(sim.aspect);
+    }
   },
   onMute: () => toggleSound(),
 });
@@ -70,6 +74,9 @@ if (view && scene && (scene === 'boss' || scene === 'swarm' || scene === 'upgrad
 window.addEventListener('lumenfall-wipe', () => {
   if (import.meta.env.DEV && sim) debugWipe(sim);
 });
+if (import.meta.env.DEV) {
+  Object.defineProperty(window, '__sim', { get: () => sim });
+}
 document.addEventListener('visibilitychange', () => {
   if (document.hidden && sim && ui.screen === 'play' && sim.phase === 'combat') ui.show('pause');
 });
@@ -103,7 +110,7 @@ function frame(now: number) {
   } else {
     acc = 0;
   }
-  audio.update(sim?.combo ?? 0, ui.holding || ui.screen === 'upgrade');
+  audio.update(sim?.combo ?? 0, ui.holding || ui.screen === 'upgrade', musicMood(sim));
   view?.update(sim, real, now / 1000);
   view?.noteFrame(real);
   ui.sync(sim, save, {
@@ -119,7 +126,9 @@ if (view) requestAnimationFrame(frame);
 function begin(mode: Mode, aspect: AspectId) {
   settle();
   audio.resume();
-  sim = createSim(aspect, mode, (Math.random() * 1e9) | 0);
+  const day = todayKey();
+  sim = createSim(aspect, mode, mode === 'daily' ? dailySeed(day) : (Math.random() * 1e9) | 0);
+  if (mode === 'daily') sim.day = day;
   ui.remember(mode);
   view?.setAspect(aspect);
   ui.show('play');
@@ -183,5 +192,13 @@ function toInput(raw: RawInput, edges: boolean): Input {
     heavyPressed: edges && raw.heavyPressed,
     dashPressed: edges && raw.dashPressed,
     abilityPressed: edges && raw.abilityPressed,
+    aspectSlot: edges && raw.aspectSlot >= 0 ? raw.aspectSlot : -1,
   };
+}
+
+function musicMood(sim: Sim | null): 'calm' | 'surge' | 'boss' {
+  if (!sim || sim.phase !== 'combat') return 'calm';
+  const boss = sim.enemies.find((e) => e.kind === 'boss' && !e.dead);
+  if (boss) return boss.phase >= 2 ? 'boss' : 'surge';
+  return sim.ring % 6 >= 3 ? 'surge' : 'calm';
 }

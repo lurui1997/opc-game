@@ -1,6 +1,5 @@
 import { ASPECTS, BESTIARY, CONTROLS, RINGS, offerCopy, type AspectId } from './content.ts';
-import type { Mode, Sim } from './sim.ts';
-import { grade } from './sim.ts';
+import { awardBadges, grade, todayKey, type Mode, type Sim } from './sim.ts';
 import type { QualityLevel, Save, ShakeLevel } from './save.ts';
 
 export type Screen = 'title' | 'help' | 'aspect' | 'play' | 'pause' | 'upgrade' | 'result' | 'fail';
@@ -73,7 +72,11 @@ export class GameUI {
 
   chooseMode(mode: Mode) {
     this.pending = mode;
-    this.el<HTMLElement>('#aspect-mode').textContent = mode === 'descent' ? '坠环 · 六环与守望者' : '深渊 · 环不会终止';
+    this.el<HTMLElement>('#aspect-mode').textContent = mode === 'daily'
+      ? '每日挑战 · 今日种子固定'
+      : mode === 'descent'
+        ? '坠环 · 六环与守望者'
+        : '深渊 · 环不会终止';
     this.show('aspect');
   }
 
@@ -85,7 +88,11 @@ export class GameUI {
     if (this.screen === 'title') {
       const descent = save.bestDescent > 0 ? `坠环 ${save.bestDescent}` : '坠环尚无记录';
       const abyss = save.bestAbyss > 0 ? `深渊 ${save.bestAbyss}` : '深渊尚无记录';
-      this.el('#best-line').textContent = `${descent}  ·  ${abyss}`;
+      const day = todayKey();
+      const daily = save.dailyKey === day && save.dailyBest > 0 ? `今日 ${save.dailyBest}` : '今日尚无记录';
+      this.el('#best-line').textContent = `${descent}  ·  ${abyss}  ·  ${daily}`;
+      const owned = save.badges.map((id) => BADGE_NAME[id] ?? id);
+      this.el('#badge-line').textContent = owned.length ? owned.join('  ·  ') : '尚未获得徽章';
     }
     if (!sim) {
       this.el<HTMLElement>('#banner').hidden = true;
@@ -116,7 +123,8 @@ export class GameUI {
     this.el('#hp-num').textContent = `${Math.ceil(p.hp)} / ${p.maxHp}`;
     this.el('#score').textContent = sim.score.toLocaleString('zh-CN');
     const cycle = sim.ring % 6;
-    this.el('#ring-name').textContent = sim.mode === 'abyss' ? `深渊 · 第 ${sim.ring + 1} 环 · ${RINGS[cycle].name}` : `第 ${sim.ring + 1} 环 · ${RINGS[cycle].name}`;
+    const prefix = sim.mode === 'daily' ? `每日 ${sim.day || todayKey()} · ` : sim.mode === 'abyss' ? '深渊 · ' : '';
+    this.el('#ring-name').textContent = `${prefix}第 ${sim.ring + 1} 环 · ${RINGS[cycle].name}`;
     this.el('#aspect-name').textContent = ASPECTS.find((a) => a.id === sim.aspect)?.name ?? '';
     this.root.querySelectorAll<HTMLElement>('#pips i').forEach((pip, i) => {
       pip.classList.toggle('done', i < cycle || (sim.phase === 'victory' && i <= cycle));
@@ -125,9 +133,16 @@ export class GameUI {
     const boss = sim.enemies.find((e) => e.kind === 'boss' && !e.dead);
     const bossBar = this.el<HTMLElement>('#boss');
     bossBar.hidden = !boss;
+    const poise = this.el<HTMLElement>('#boss-poise');
     if (boss) {
       this.el<HTMLElement>('#boss-fill').style.transform = `scaleX(${Math.max(0, boss.hp / boss.maxHp)})`;
-      this.el('#boss-label').textContent = boss.phase === 2 ? '守望者 · 蚀相' : '守望者';
+      const phase = boss.phase >= 3 ? '守望者 · 归尘' : boss.phase === 2 ? '守望者 · 蚀相' : '守望者';
+      this.el('#boss-label').textContent = boss.broken > 0 ? `${phase} · 失衡` : phase;
+      poise.hidden = boss.poiseMax <= 0;
+      const ratio = boss.poiseMax > 0 ? (boss.broken > 0 ? 0 : boss.poise / boss.poiseMax) : 0;
+      this.el<HTMLElement>('#poise-fill').style.transform = `scaleX(${Math.max(0, ratio)})`;
+    } else {
+      poise.hidden = true;
     }
     const combo = this.el<HTMLElement>('#combo');
     combo.hidden = sim.combo < 2;
@@ -144,6 +159,7 @@ export class GameUI {
     this.paintCd('#cd-ability', p.abilityCd, p.abilityMax);
     this.paintCd('#cd-attack', sim.aspect === 'pulse' ? p.fireCd : 0, sim.aspect === 'pulse' ? p.fireMax : 1);
     this.paintCd('#cd-heavy', p.heavyWind, 0.32);
+    this.paintCd('#cd-swap', sim.linkCd, 2.5);
   }
 
   private paintCd(sel: string, remain: number, max: number) {
@@ -185,6 +201,9 @@ export class GameUI {
       ['造成伤害', Math.round(sim.dealt).toLocaleString('zh-CN')],
       ['用时', formatTime(sim.time)],
       ['形态', ASPECTS.find((a) => a.id === sim.aspect)?.name ?? ''],
+      ['连携', String(sim.links)],
+      ['处决', String(sim.executes)],
+      ['徽章', awardBadges(sim).map((id) => BADGE_NAME[id] ?? id).join('、') || '无'],
     ];
     const list = this.el('#result-stats');
     list.replaceChildren();
@@ -254,6 +273,7 @@ export class GameUI {
   private bind() {
     this.el('#go-descent').addEventListener('click', () => this.chooseMode('descent'));
     this.el('#go-abyss').addEventListener('click', () => this.chooseMode('abyss'));
+    this.el('#go-daily').addEventListener('click', () => this.chooseMode('daily'));
     this.el('#go-help').addEventListener('click', () => this.openHelp('title'));
     this.el('#help-back').addEventListener('click', () => this.closeHelp());
     this.el('#aspect-back').addEventListener('click', () => this.show('title'));
@@ -287,6 +307,14 @@ export class GameUI {
   }
 }
 
+const BADGE_NAME: Record<string, string> = {
+  flawless: '无伤通关',
+  swift: '速通',
+  link: '高频连携',
+  execute: '处决大师',
+  daily: '每日完成',
+};
+
 function formatTime(t: number): string {
   const m = Math.floor(t / 60);
   const s = Math.floor(t % 60);
@@ -318,6 +346,7 @@ function markup(): string {
       <div id="boss" hidden>
         <span id="boss-label">守望者</span>
         <div class="hp boss"><span id="boss-fill"></span></div>
+        <div class="hp poise" id="boss-poise" hidden><span id="poise-fill"></span></div>
       </div>
       <div class="hud-right">
         <p class="score-label">得分</p>
@@ -333,8 +362,9 @@ function markup(): string {
         <button id="cd-heavy" type="button"><b>重</b><small>K</small></button>
         <button id="cd-dash" type="button"><b>冲</b><small>空格</small></button>
         <button id="cd-ability" type="button"><b>技</b><small>Q</small></button>
+        <button id="cd-swap" type="button"><b>换</b><small>E</small></button>
       </div>
-      <p id="hint">WASD 移动 · 自动锁定最近敌人 · J 攻击 · 空格冲刺 · Q 技能 · K 重击 · 按住鼠标改为指向光标</p>
+      <p id="hint">WASD 移动 · 自动锁定 · J 攻击 · E 或 1/2/3 切换连携 · 空格冲刺 · 按住鼠标才手动瞄准</p>
     </div>
     <div id="touch">
       <div id="stick-move" class="stick"><i class="nub"></i></div>
@@ -343,6 +373,7 @@ function markup(): string {
         <button id="btn-dash" type="button">冲</button>
         <button id="btn-ability" type="button">技</button>
         <button id="btn-heavy" type="button">重</button>
+        <button id="btn-aspect" type="button">换</button>
         <button id="btn-attack" type="button">斩</button>
       </div>
     </div>
@@ -351,10 +382,12 @@ function markup(): string {
       <div class="title-block">
         <p class="eyebrow"><span>星环纪</span><i></i><span id="best-line">尚无记录</span></p>
         <h1><span class="cn">流光坠</span><span class="en">Lumenfall</span></h1>
-        <p class="lede">一缕光穿过正在熄灭的星环。选一种形态，走完六环，或让深渊一直坠下去。</p>
+        <p class="lede">一缕光穿过正在熄灭的星环。战斗中随时切换形态，打空韧性后处决。每日挑战用当天的种子。</p>
+        <p id="badge-line" class="badges">尚未获得徽章</p>
         <div class="actions">
           <button id="go-descent" class="primary" type="button">开始坠环</button>
           <button id="go-abyss" type="button">进入深渊</button>
+          <button id="go-daily" type="button">每日挑战</button>
           <button id="go-help" class="ghost" type="button">战斗说明</button>
         </div>
       </div>
@@ -369,7 +402,7 @@ function markup(): string {
       <div class="panel prose">
         <p class="eyebrow"><span>说明</span></p>
         <h2>怎么战斗</h2>
-        <p>俯视操作。不按住鼠标时，攻击自动朝向最近的敌人，脚下会亮起一圈锁定。松开鼠标后立刻回到自动锁定，光标停在画面上也不会抢走方向。没有敌人时朝移动方向出招。左下角的斩、重、冲、技和键盘相同。触屏上的攻击键同样自动锁定，右摇杆可以手动瞄准。冲刺全程无敌。若在攻击命中的那一瞬间冲刺，会进入短暂慢动作。学会「顺流」之后，这次闪避还会强化下一次攻击。震动分关、轻、浓，画质分高、省，都可在标题或暂停里改。省画质会关掉光柱、石拱和调色。系统开启减少动态效果时会再减弱。</p>
+        <p>俯视操作。不按住鼠标时，攻击自动朝向最近的敌人。松开鼠标后立刻回到自动锁定。战斗中按 E、Tab，或 1、2、3 切换曜刃、环星、脉冲，切换瞬间打出连携技，并有短暂冷却。构筑界面的 1、2、3 仍然是选卡。精英和守望者有韧性条，打空后失衡，可以处决。每环有自己的机关：共鸣光阵、扫射光束、晶柱、外环危险带。每日挑战按当天日期固定波次和构筑顺序。徽章和每日最佳记在这台浏览器里。震动分关、轻、浓，画质分高、省。省画质会关掉光柱、石拱和调色。</p>
         <div class="table">${controls}</div>
         <h3>环上的东西</h3>
         <ul class="bestiary">${bestiary}</ul>

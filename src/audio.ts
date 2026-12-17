@@ -59,18 +59,22 @@ export class AudioBus {
     if (this.master) this.master.gain.value = muted ? 0 : 0.8;
   }
 
-  update(combo: number, ducked: boolean) {
+  update(combo: number, ducked: boolean, mood: 'calm' | 'surge' | 'boss' = 'calm') {
     if (!this.ctx || !this.filter || !this.music || !this.started) return;
     const now = this.ctx.currentTime;
-    const lfo = 0.5 + 0.5 * Math.sin(now * 0.37);
-    this.filter.frequency.setTargetAtTime((420 + Math.min(combo, 24) * 32) * (0.75 + lfo * 0.55), now, 0.2);
-    this.music.gain.setTargetAtTime(ducked ? 0.28 : 0.85, now, 0.2);
+    const lfo = 0.5 + 0.5 * Math.sin(now * (mood === 'boss' ? 0.62 : 0.37));
+    const base = mood === 'boss' ? 260 : mood === 'surge' ? 560 : 420;
+    this.filter.frequency.setTargetAtTime((base + Math.min(combo, 24) * 28) * (0.75 + lfo * 0.55), now, 0.2);
+    this.music.gain.setTargetAtTime(ducked ? 0.28 : mood === 'calm' ? 0.72 : 0.9, now, 0.2);
     if (now >= this.nextBeat) {
       this.beat += 1;
       const accent = this.beat % 4 === 0;
-      this.tone(accent ? 52 : 68, accent ? 0.12 : 0.06, 'sine', ducked ? 0.02 : accent ? 0.055 : 0.032, -20);
-      if (this.beat % 2 === 0) this.hat(ducked ? 0.008 : 0.016);
-      this.nextBeat = now + (combo > 8 ? 0.38 : 0.48);
+      const kick = mood === 'boss' ? 40 : accent ? 52 : 68;
+      this.tone(kick, accent ? 0.14 : 0.06, 'sine', ducked ? 0.02 : accent ? 0.06 : 0.032, -20);
+      if (mood === 'boss' && accent) this.tone(82, 0.18, 'triangle', 0.03, 40);
+      if (this.beat % 2 === 0) this.hat(ducked ? 0.008 : mood === 'calm' ? 0.01 : 0.018);
+      const gap = mood === 'boss' ? 0.3 : mood === 'surge' ? 0.36 : combo > 8 ? 0.38 : 0.5;
+      this.nextBeat = now + gap;
     }
     if (now < this.nextNote) return;
     this.step = (this.step + (Math.random() < 0.55 ? 1 : NOTES.length - 1)) % NOTES.length;
@@ -125,6 +129,18 @@ export class AudioBus {
     } else if (ev.t === 'cast') {
       this.tone(220, 0.12, 'sine', 0.04, 40);
       this.tone(560, 0.14, 'triangle', 0.035, 240);
+    } else if (ev.t === 'swap') {
+      this.tone(520, 0.08, 'triangle', 0.05, 220);
+      this.tone(168, 0.14, 'sine', 0.06, -30);
+      this.hiss(0.12, 0.05);
+    } else if (ev.t === 'break') {
+      this.tone(1480, 0.05, 'square', 0.035, 360);
+      this.click(0.07);
+      this.hiss(0.08, 0.045);
+    } else if (ev.t === 'execute') {
+      this.tone(46, 0.38, 'sine', 0.14, -6);
+      this.tone(92, 0.26, 'sawtooth', 0.05, -24);
+      this.hiss(0.24, 0.08);
     }
   }
 

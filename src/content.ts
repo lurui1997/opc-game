@@ -29,16 +29,16 @@ export const UPGRADES: UpgradeDef[] = [
   { id: 'fleet', name: '迅步', desc: '移动速度提高 8%。', max: 3 },
   { id: 'secondWind', name: '再息', desc: '冲刺冷却缩短 15%。', max: 3 },
   { id: 'trail', name: '余烬', desc: '冲刺留下会灼伤敌人的余焰。', max: 2 },
-  { id: 'chain', name: '链光', desc: '命中会跃向附近的另一名敌人。', max: 3 },
+  { id: 'chain', name: '链光', desc: '命中跃向附近敌人。环星之间会拉出持续伤害的光链。', max: 3 },
   { id: 'leech', name: '汲光', desc: '你造成的一部分伤害化为生命。', max: 2 },
   { id: 'glass', name: '琉璃', desc: '伤害提高 32%，但受到的伤害提高 18%。', max: 1 },
   { id: 'bulwark', name: '垒壁', desc: '最大生命提高 22，并立即回复等量生命。', max: 3 },
-  { id: 'crit', name: '裂光', desc: '获得 10% 暴击率。暴击造成 1.8 倍伤害。', max: 3 },
-  { id: 'execute', name: '终裁', desc: '对生命低于 35% 的敌人伤害大幅提高。', max: 2 },
+  { id: 'crit', name: '折光', desc: '脉冲光矢命中后弹向另一名敌人。层数增加弹射次数。', max: 3 },
+  { id: 'execute', name: '终裁', desc: '处决伤害提高。切换连携技会额外炸开一圈震荡。', max: 2 },
   { id: 'flow', name: '顺流', desc: '完美闪避后，下一次攻击强化并返还冲刺。二层额外回复。', max: 2 },
   { id: 'magnet', name: '引潮', desc: '治疗光屑会从更远处被吸过来。', max: 2 },
-  { id: 'resonance', name: '共鸣', desc: '连击越高，伤害越高。', max: 3 },
-  { id: 'tempo', name: '律动', desc: '斩击与射击更快。', max: 3 },
+  { id: 'resonance', name: '剑气', desc: '曜刃与环星的斩击放出追踪剑气。', max: 3 },
+  { id: 'tempo', name: '残影', desc: '出招更快。完美闪避在原地留下延迟引爆的残影。', max: 3 },
   { id: 'guard', name: '守环', desc: '受到的伤害降低 8%。', max: 3 },
 ];
 
@@ -77,12 +77,12 @@ export const ASPECTS: {
 ];
 
 export const RINGS: { name: string; line: string }[] = [
-  { name: '微茫', line: '缓慢的光尘。先习惯斩击与移动。' },
-  { name: '疾羽', line: '它们会停住，再沿金线刺来。用冲刺穿过。' },
-  { name: '远棘', line: '远处的晶体会瞄准。斩击与星潮可以劈掉光矢。' },
-  { name: '坚壁', line: '正面的盾会格挡。重击、终结一击和技能可以破盾。' },
-  { name: '涌潮', line: '别被小光粒淹没。优先离开巨像砸下的圆。' },
-  { name: '蚀核', line: '守望者。站进光环的缺口，或在光带碰到你时冲刺。' },
+  { name: '微茫', line: '站进共鸣光阵可以回能。先习惯斩击，再用 E 切换形态。' },
+  { name: '疾羽', line: '能量光束会扫过战场。金线刺来时用冲刺穿过。' },
+  { name: '远棘', line: '击碎晶柱会爆炸并削韧。远处的晶体仍会瞄准。' },
+  { name: '坚壁', line: '外环会亮起危险带。正面的盾要绕后，或用重击与连携破开。' },
+  { name: '涌潮', line: '光阵、晶柱和光束叠在一起。别被小光粒淹没。' },
+  { name: '蚀核', line: '守望者分三相。打空韧性后处决，阶段切换时先看前摇。' },
 ];
 
 export const RING_MOODS: { sky: string; ui: string }[] = [
@@ -101,6 +101,7 @@ export const CONTROLS: [string, string, string][] = [
   ['重击', '鼠标右键，或 K', '「重」'],
   ['冲刺', '空格或 Shift', '「冲」'],
   ['技能', 'Q', '「技」'],
+  ['切换', 'E 或 Tab。战斗中也可按 1  2  3', '「换」，或 LB'],
   ['暂停', 'Esc', '右上角暂停'],
   ['构筑', '数字键 1  2  3', '点选卡牌'],
 ];
@@ -112,7 +113,7 @@ export const BESTIARY: [string, string][] = [
   ['壁', '盾面向你的一侧免疫普通斩击。绕后，或用重击与技能打破。'],
   ['潮', '又小又快，单独很脆。留出脚步，别被贴身叠在一起。'],
   ['巨像', '脚下会亮起一个圆。圆亮满之前离开。'],
-  ['守望', '会扫出扇形光、扩散的环、冲锋，并召来从属。二阶段环会缩小。'],
+  ['守望', '三相。扇形、光环、冲锋和十字斩都有前摇。打空韧性条后进入失衡，可以处决。'],
 ];
 
 export const ROMAN = ['', 'I', 'II', 'III', 'IV', 'V'];

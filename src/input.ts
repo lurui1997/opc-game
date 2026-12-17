@@ -10,6 +10,7 @@ export interface RawInput {
   heavyPressed: boolean;
   dashPressed: boolean;
   abilityPressed: boolean;
+  aspectSlot: number;
   pointerX: number;
   pointerY: number;
   pointerActive: boolean;
@@ -40,6 +41,7 @@ export class InputController {
   private dashLatch = false;
   private heavyLatch = false;
   private abilityLatch = false;
+  private aspectLatch = -1;
   private pointerX = 0;
   private pointerY = 0;
   private latch: AimLatch = initialLatch();
@@ -98,6 +100,18 @@ export class InputController {
     this.bindTap(root.querySelector('#btn-ability'), () => {
       this.abilityLatch = true;
     });
+    this.bindTap(root.querySelector('#btn-aspect'), () => {
+      this.aspectLatch = 3;
+    });
+    this.bindTap(root.querySelector('#cd-swap'), () => {
+      this.aspectLatch = 3;
+    });
+    root.querySelectorAll<HTMLElement>('[data-aspect-switch]').forEach((el) => {
+      const slot = Number(el.dataset.aspectSwitch);
+      this.bindTap(el, () => {
+        this.aspectLatch = slot;
+      });
+    });
   }
 
   capture(): RawInput {
@@ -134,6 +148,7 @@ export class InputController {
       heavyPressed: this.heavyLatch,
       dashPressed: this.dashLatch,
       abilityPressed: this.abilityLatch,
+      aspectSlot: this.aspectLatch,
       pointerX: this.pointerX,
       pointerY: this.pointerY,
       pointerActive: this.latch.pointerActive,
@@ -145,11 +160,12 @@ export class InputController {
     this.dashLatch = false;
     this.heavyLatch = false;
     this.abilityLatch = false;
+    this.aspectLatch = -1;
   }
 
   private onKey(e: KeyboardEvent, down: boolean) {
     const move = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'];
-    if (move.includes(e.code)) e.preventDefault();
+    if (move.includes(e.code) || e.code === 'Tab') e.preventDefault();
     if (!down) {
       this.keys.delete(e.code);
       return;
@@ -159,6 +175,11 @@ export class InputController {
     if (e.code === 'Space' || e.code === 'ShiftLeft' || e.code === 'ShiftRight') this.dashLatch = true;
     if (e.code === 'KeyK' || e.code === 'KeyX') this.heavyLatch = true;
     if (e.code === 'KeyQ') this.abilityLatch = true;
+    if (e.code === 'KeyE') this.aspectLatch = 3;
+    if (e.code === 'Tab') {
+      e.preventDefault();
+      this.aspectLatch = 3;
+    }
     if (e.code === 'Escape') this.hooks.onPause();
     if (e.code === 'KeyM') this.hooks.onMute();
     if (e.code === 'Digit1') this.hooks.onDigit(0);
@@ -245,6 +266,7 @@ export class InputController {
     if (edge(1)) this.dashLatch = true;
     if (edge(2)) this.abilityLatch = true;
     if (edge(3)) this.heavyLatch = true;
+    if (edge(4)) this.aspectLatch = 3;
     if (edge(9)) this.hooks.onPause();
   }
 

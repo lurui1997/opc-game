@@ -37,26 +37,44 @@ export function emptySave(): Save {
   };
 }
 
+function finiteNonNegative(value: unknown, fallback: number): number {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : fallback;
+}
+
+function sanitizeDailyHistory(value: unknown): Record<string, number> {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
+  const out: Record<string, number> = {};
+  for (const [key, item] of Object.entries(value as Record<string, unknown>)) {
+    if (typeof item === 'number' && Number.isFinite(item) && item >= 0) out[key] = item;
+  }
+  return out;
+}
+
 export function loadSave(): Save {
   try {
     const raw = localStorage.getItem(KEY);
     if (!raw) return emptySave();
-    const parsed = JSON.parse(raw) as Partial<Save>;
+    const parsed = JSON.parse(raw) as Partial<Save> | null;
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return emptySave();
     const shake = parsed.shake === 'off' || parsed.shake === 'full' ? parsed.shake : 'soft';
     const coarse = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
     const quality = parsed.quality === 'high' || parsed.quality === 'low' ? parsed.quality : (coarse ? 'low' : 'high');
     const badges = Array.isArray(parsed.badges) ? parsed.badges.filter((id) => typeof id === 'string') : [];
-    const dailyHistory = parsed.dailyHistory && typeof parsed.dailyHistory === 'object' ? parsed.dailyHistory : {};
+    const base = emptySave();
     return {
-      ...emptySave(),
-      ...parsed,
+      ...base,
+      bestDescent: finiteNonNegative(parsed.bestDescent, base.bestDescent),
+      bestAbyss: finiteNonNegative(parsed.bestAbyss, base.bestAbyss),
+      runs: finiteNonNegative(parsed.runs, base.runs),
+      wins: finiteNonNegative(parsed.wins, base.wins),
+      bestCombo: finiteNonNegative(parsed.bestCombo, base.bestCombo),
       sound: parsed.sound !== false,
       shake,
       quality,
       badges,
       dailyKey: typeof parsed.dailyKey === 'string' ? parsed.dailyKey : '',
-      dailyBest: typeof parsed.dailyBest === 'number' ? parsed.dailyBest : 0,
-      dailyHistory,
+      dailyBest: finiteNonNegative(parsed.dailyBest, 0),
+      dailyHistory: sanitizeDailyHistory(parsed.dailyHistory),
     };
   } catch {
     return emptySave();

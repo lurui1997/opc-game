@@ -266,6 +266,7 @@ export function dailySeed(day: string): number {
 }
 
 export function todayKey(date = new Date()): string {
+  if (Number.isNaN(date.getTime())) return '';
   const y = date.getFullYear();
   const m = `${date.getMonth() + 1}`.padStart(2, '0');
   const d = `${date.getDate()}`.padStart(2, '0');
